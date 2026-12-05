@@ -453,17 +453,46 @@ details>summary{cursor:pointer}
 .trend-menu .dropdown-item{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 12px 6px 34px}
 .trend-menu .form-check-input{margin:0 0 0 -22px}
 .trend-menu .dropdown-item:active{background:var(--ivory,#F7F4EC);color:inherit}
-/* Loading indicators (js/loader.js; animations: UI Ball LDRS web components in js/vendor/ldrs) */
-l-ring-2,l-line-wobble{display:inline-flex}
+/* Loading indicators (js/loader.js). Spinners: UI Ball LDRS <l-ring-2> (js/vendor/ldrs); page bar: plain CSS.
+   PLMun design: navy #14213D, cream #F8F5EE, gold #B39661, official seal assets/plmun-logo.png.
+   With "reduce motion" the global rule at the top of this file stops every animation (still ring, still bar). */
+l-ring-2{display:inline-flex}
 .aei-btn-busy{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .aei-still-ring{display:inline-block;flex-shrink:0;border-style:solid;border-color:currentColor;border-radius:50%;opacity:.55;border-right-color:transparent}
-.aei-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--ivory,#F8F5EE);color:var(--navy-900,#14213D);text-align:center;padding:24px}
-.aei-boot .aei-boot-text{font-size:.9rem;font-weight:500;color:var(--muted,#6C6A64)}
+
+/* Branded screen: seal in a white disc, thin gold ring around it, status text, application and university names */
+.aei-brand{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--navy-900,#14213D)}
+.aei-brand-overlay{position:fixed;inset:0;z-index:2100;background:var(--ivory,#F8F5EE);animation:aei-fade-in .22s ease-out both}
+.aei-brand-mark{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;margin-bottom:22px}
+.aei-brand-mark img{width:96px;height:96px;object-fit:contain;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(179,150,97,.35),0 6px 18px rgba(20,33,61,.10);image-rendering:auto}
+.aei-brand-ring,.aei-brand-still{position:absolute;inset:0}
+.aei-brand-still{border:2px solid rgba(179,150,97,.55);border-radius:50%}
+.aei-brand-text{margin:0 0 6px;font-family:var(--serif,Georgia,serif);font-size:1.15rem;font-weight:600;letter-spacing:.01em;color:var(--navy-900,#14213D)}
+.aei-brand-app{margin:0 0 2px;font-size:.72rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink,#7A5F2E)}
+.aei-brand-school{margin:0;font-size:.8rem;color:var(--muted,#6C6A64)}
+.aei-brand-text,.aei-brand-app,.aei-brand-school{animation:aei-rise .35s ease-out both}
+.aei-brand-app{animation-delay:.05s}.aei-brand-school{animation-delay:.1s}
+@keyframes aei-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes aei-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* First load of a portal page (includes/layout.php). js/loader.js adds .is-shown only if loading takes longer than
+   ~0.35 s, so fast pages never flash it. After a menu click (.aei-boot--nav) only the slim top bar shows; the
+   branded screen follows only if the page needs more than ~2.5 s. (A timer, so it also works with reduced motion.) */
+.aei-boot{min-height:100vh;background:var(--ivory,#F8F5EE);display:flex;align-items:center;justify-content:center}
+.aei-boot>.aei-brand{opacity:0}
+.aei-boot.is-shown>.aei-brand{opacity:1;animation:aei-fade-in .3s ease-out both}
+.aei-boot--nav{background:var(--bg,#F1F0EC)}
 .aei-boot-error{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:340px}
 .aei-boot-error span{font-size:.88rem;color:var(--muted,#6C6A64)}
-#aei-topbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:2000;overflow:hidden;pointer-events:none;display:flex}
-#aei-topbar .aei-still-bar{display:block;width:100%;height:3px;background:var(--gold,#B39661);opacity:.7}
-.aei-chart-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;font-size:.85rem;color:var(--muted,#6C6A64)}
-@media (prefers-reduced-motion:reduce){.aei-still-ring{opacity:.7}}
+
+/* Module navigation: thin navy track with a gold-to-navy segment sliding across */
+#aei-topbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:2000;overflow:hidden;pointer-events:none;background:rgba(20,33,61,.16)}
+#aei-topbar span{position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:0 2px 2px 0;background:linear-gradient(90deg,rgba(179,150,97,0),#B39661 45%,#14213D);animation:aei-bar 1.25s cubic-bezier(.45,.05,.35,1) infinite}
+@keyframes aei-bar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){#aei-topbar span{transform:none;width:60%}.aei-still-ring{opacity:.7}}
+
+/* Burger menu: smooth, immediate sidebar movement (no loader) */
+#side{transition:width .24s cubic-bezier(.4,0,.2,1),transform .24s cubic-bezier(.4,0,.2,1)}
+#main{transition:margin-left .24s cubic-bezier(.4,0,.2,1)}
 /* Phones: semester line charts get more height so the two-line semester labels and the points stay readable */
 @media (max-width:575.98px){#w1 .chart-box{height:280px!important}}

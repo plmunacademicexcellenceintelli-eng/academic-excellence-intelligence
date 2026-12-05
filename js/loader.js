@@ -1,5 +1,6 @@
 // Loading indicators for every page (sign-in page and portal pages). Loaded before the other scripts.
-// The animations are UI Ball LDRS web components (js/vendor/ldrs, registered by js/vendor/ldrs/register.js).
+// The spinners are UI Ball LDRS web components (js/vendor/ldrs, registered by js/vendor/ldrs/register.js); the
+// page bar is plain CSS. Design: PLMun navy #14213D, cream #F8F5EE, gold #B39661, official seal assets/plmun-logo.png.
 // Rules followed here:
 //  - an indicator is shown only while something is really happening (a request, a page opening);
 //  - a busy button is disabled (no double submit) and is always given back if the request fails;
@@ -63,15 +64,16 @@
     };
   }
 
-  // Thin LDRS bar at the top while the next page is opening. Shown only after a short delay (fast pages show
-  // nothing) and removed after at most 20 seconds or when the page is shown again (Back button).
+  // Thin navy-and-gold bar at the top while the next page is opening (css/style.css #aei-topbar). Shown only after
+  // a short delay, so fast pages show nothing; removed after at most 20 seconds or when the page is shown again.
   var barTimer = null, barStop = null;
-  function pageBar(on) {
+  function pageBar(on, now) {
     clearTimeout(barTimer);
     clearTimeout(barStop);
     var bar = document.getElementById('aei-topbar');
     if (!on) {
       if (bar) bar.remove();
+      document.documentElement.removeAttribute('aria-busy');
       return;
     }
     barTimer = setTimeout(function () {
@@ -80,13 +82,44 @@
         bar.id = 'aei-topbar';
         bar.setAttribute('role', 'progressbar');
         bar.setAttribute('aria-label', 'Opening page');
-        bar.innerHTML = reduce ? '<span class="aei-still-bar"></span>'
-          : '<l-line-wobble size="' + Math.max(window.innerWidth, 320) + '" stroke="3" bg-opacity="0.12" speed="1.6" color="#B39661"></l-line-wobble>';
+        bar.innerHTML = '<span></span>';
         document.body.appendChild(bar);
       }
       document.documentElement.setAttribute('aria-busy', 'true');
-    }, 180);
-    barStop = setTimeout(function () { pageBar(false); document.documentElement.removeAttribute('aria-busy'); }, 20000);
+    }, now ? 0 : 150);
+    barStop = setTimeout(function () { pageBar(false); }, 20000);
+  }
+
+  // PLMun-branded screen (official seal from assets/plmun-logo.png, gold LDRS ring, status text). Used for sign-in,
+  // sign-out and the first load of a page. The same markup is written by includes/layout.php (initial load).
+  var LOGO = 'assets/plmun-logo.png';
+  function brandMarkup(text) {
+    var ring = reduce ? '<span class="aei-brand-still" aria-hidden="true"></span>'
+      : '<l-ring-2 class="aei-brand-ring" size="132" stroke="2.5" stroke-length="0.2" bg-opacity="0.16" speed="1.5" color="#B39661" aria-hidden="true"></l-ring-2>';
+    return '<div class="aei-brand-mark">' + ring + '<img src="' + LOGO + '" alt="PLMun seal" width="96" height="96"></div>' +
+      '<p class="aei-brand-text">' + escText(text) + '</p>' +
+      '<p class="aei-brand-app">Academic Excellence Intelligence</p>' +
+      '<p class="aei-brand-school">Pamantasan ng Lungsod ng Muntinlupa</p>';
+  }
+  // Full-screen branded overlay while a form is sent to the server (the server answers with a new page).
+  // If no answer comes within `limit` ms, the overlay is removed and onTimeout() runs (e.g. give the button back).
+  function brandScreen(text, onTimeout, limit) {
+    var old = document.getElementById('aei-brand');
+    if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'aei-brand';
+    el.className = 'aei-brand aei-brand-overlay';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-busy', 'true');
+    el.innerHTML = brandMarkup(text);
+    document.body.appendChild(el);
+    announce(text);
+    var t = setTimeout(function () {
+      el.remove();
+      if (onTimeout) onTimeout();
+    }, limit || 30000);
+    return function () { clearTimeout(t); el.remove(); };
   }
 
   // Page transitions: a normal click on a link to another page of this site.
@@ -99,13 +132,33 @@
     if (url.origin !== location.origin || !/^https?:$/.test(url.protocol)) return;
     if (url.pathname === location.pathname && url.search === location.search) return;   // same page / #anchor
     if (/\.(csv|pdf|xlsx?|zip)$/i.test(url.pathname)) return;                            // downloads
+    try { sessionStorage.setItem('aei-nav', '1'); } catch (x) { /* private mode: full loader is fine */ }
     pageBar(true);
   });
+
+  // Opening a module from the menu: keep the slim bar on the new page instead of the full branded screen.
+  // (The branded screen still appears there if the page takes longer than about 2.5 seconds; see css .aei-boot--nav.)
+  var boot = document.querySelector('.aei-boot'), nav = null;
+  try { nav = sessionStorage.getItem('aei-nav'); sessionStorage.removeItem('aei-nav'); } catch (x) { /* ignore */ }
+  if (boot && nav) {
+    boot.classList.add('aei-boot--nav');
+    pageBar(true, true);
+  }
+  if (boot) setTimeout(function () { boot.classList.add('is-shown'); }, nav ? 2500 : 350);
+  // Reduced motion: the LDRS ring animates inside its own shadow DOM, so swap it for a still gold ring.
+  if (reduce)
+    document.querySelectorAll('l-ring-2.aei-brand-ring').forEach(function (r) {
+      var still = document.createElement('span');
+      still.className = 'aei-brand-still';
+      still.setAttribute('aria-hidden', 'true');
+      r.replaceWith(still);
+    });
 
   // Page shown again from the back/forward cache: nothing is loading any more.
   window.addEventListener('pageshow', function () {
     pageBar(false);
-    document.documentElement.removeAttribute('aria-busy');
+    var o = document.getElementById('aei-brand');
+    if (o) o.remove();
     document.querySelectorAll('[data-aei-busy]').forEach(function (b) {
       b.removeAttribute('data-aei-busy');
       b.removeAttribute('aria-busy');
@@ -123,11 +176,15 @@
       var boot = document.querySelector('.aei-boot');
       if (!boot) return;
       boot.removeAttribute('aria-busy');
-      boot.innerHTML = '<div class="aei-boot-error" role="alert"><b>The page could not be loaded.</b>' +
+      boot.classList.remove('aei-boot--nav');
+      boot.classList.add('is-shown');
+      boot.innerHTML = '<div class="aei-brand aei-brand-static"><div class="aei-brand-mark"><img src="' + LOGO +
+        '" alt="PLMun seal" width="96" height="96"></div><div class="aei-boot-error" role="alert"><b>The page could not be loaded.</b>' +
         '<span>Check your internet connection, then reload the page.</span>' +
-        '<button type="button" class="btn btn-p btn-sm" onclick="location.reload()">Reload</button></div>';
+        '<button type="button" class="btn btn-p btn-sm" onclick="location.reload()">Reload</button></div></div>';
     }, 20000);
   });
 
-  window.AEI_LOAD = { spinner: spinner, busy: busy, announce: announce, pageBar: pageBar, reducedMotion: reduce };
+  window.AEI_LOAD = { spinner: spinner, busy: busy, announce: announce, pageBar: pageBar, brandScreen: brandScreen,
+                      reducedMotion: reduce };
 })();

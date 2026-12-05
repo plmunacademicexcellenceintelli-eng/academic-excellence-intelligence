@@ -22,9 +22,13 @@
   form.action = B.urls.logout;
   form.elements.csrf_token.value = B.csrf;
 
-  // "Logging out..." while the server ends the session (no second click). The server answers with the sign-in page.
+  // "Signing out securely..." (PLMun-branded screen) while the server ends the session; the button is disabled,
+  // so no second click. The server answers with the sign-in page. If it does not answer within 30 seconds, the
+  // screen closes and the button comes back, so the user can try again.
   function loggingOut() {
-    if (window.AEI_LOAD) window.AEI_LOAD.busy(document.getElementById('logoutConfirm'), 'Logging out...');
+    if (!window.AEI_LOAD) return;
+    var done = window.AEI_LOAD.busy(document.getElementById('logoutConfirm'), 'Signing out...');
+    window.AEI_LOAD.brandScreen('Signing out securely...', function () { done(false); });
   }
   form.addEventListener('submit', loggingOut);
 

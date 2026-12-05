@@ -30,8 +30,20 @@
     // Busy button ("Signing in...", "Saving..."): no double submit. The server answers with a new page, so the
     // button never needs to be given back here (a page restored with Back is reloaded below).
     var b = form.querySelector('button[type=submit]'), text = (b && b.dataset.busy) || 'Please wait...';
-    if (b && window.AEI_LOAD) window.AEI_LOAD.busy(b, text);
-    else if (b) { b.disabled = true; b.textContent = text; }
+    if (b && window.AEI_LOAD) {
+      var done = window.AEI_LOAD.busy(b, text);
+      // Sign-in: the PLMun-branded screen. If the server has not answered after 30 seconds, the screen closes,
+      // the button comes back and a message explains what to do (never an endless loader).
+      if (b.dataset.screen)
+        window.AEI_LOAD.brandScreen(b.dataset.screen, function () {
+          done(false);
+          var n = document.getElementById('loginNotice');
+          if (n) {
+            n.className = 'alert alert-warning py-2 small';
+            n.textContent = 'Signing in is taking longer than expected. Check your connection and try again.';
+          }
+        });
+    } else if (b) { b.disabled = true; b.textContent = text; }
   });
   // Pages restored from the browser's back/forward cache are reloaded so they never show stale state.
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
