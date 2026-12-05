@@ -180,6 +180,18 @@ const TREND_PILL = { Improving: 'g', Stable: 'b', Declining: 'y', 'Insufficient 
 const trendPill = t => pill(trendText(t), TREND_PILL[t]);
 const SUPPORT = { needs: ['May need support', 'o'], ok: ['No flags', 'g'], insufficient: ['Not enough data', 'p'] };
 const vpill = v => pill(v, VERIFY[v] || 'b');
+// ---- Student identifiers and statuses (one wording everywhere) ----
+// Student Number = the official PLMun student number (shown to people, also the sign-in username).
+// Student ID (system) = the internal database number that links a student's records.
+const ID_LABEL = 'Student ID (system)',
+  ID_HELP = "Internal database number that links this student's records. It is not the PLMun student number.";
+// Academic standing: evaluated from the records (standingOf in data.js); a standing recorded by the admin is shown under it.
+const standingCell = s => {
+  const x = standingOf(s);
+  return `<span title="${esc(x.note)}">${pill(x.label, x.color)}</span>${x.recorded ? `<br><small class=text-muted>Recorded: ${esc(x.recorded)}</small>` : ''}`;
+};
+const acadCell = s => (s.acad ? esc(s.acad) : '<span class=text-muted>Not recorded</span>');
+const acctPill = s => pill(esc(s.status), s.status == 'Active' ? 'g' : 'o');
 // Co-curricular: the documented PLMun process (as provided by the group from OSA) versus what AEI does.
 // AEI keeps a prototype record for preliminary screening only. It does not compute or finalize points.
 const CO_OFFICIAL_PROCESS =
@@ -198,15 +210,17 @@ const dl = (name, txt) => {
   a.download = name;
   a.click();
 };
-const checklist = e =>
-  tbl(
-    ['Requirement', 'Status', 'Note'],
-    e.checks.map(c => [
-      esc(c.name),
-      pill(CHK[c.status][0], CHK[c.status][1]),
-      `<small class=text-muted>${esc(c.note || '')}</small>`,
-    ])
+// Requirements in two groups: evaluated automatically from the records, and verified manually by an office.
+const checklist = e => {
+  const rows = list =>
+    list.map(c => [esc(c.name), pill(CHK[c.status][0], CHK[c.status][1]), `<small class=text-muted>${esc(c.note || '')}</small>`]);
+  const auto = e.checks.filter(c => c.basis != 'manual'),
+    man = e.checks.filter(c => c.basis == 'manual');
+  return (
+    (auto.length ? `<p class="small fw-semibold mt-2 mb-1">Evaluated automatically from the records</p>${tbl(['Requirement', 'Result', 'Note'], rows(auto))}` : '') +
+    (man.length ? `<p class="small fw-semibold mt-3 mb-1">Requires manual verification</p>${tbl(['Requirement', 'Result', 'Note'], rows(man))}<p class="small text-muted mb-0">These cannot be shown by the grade records and are verified by the responsible office.</p>` : '')
   );
+};
 const reasonIcon = {
   ok: '<i class="bi bi-check-circle ico-ok"></i>',
   fail: '<i class="bi bi-x-circle ico-fail"></i>',
@@ -291,11 +305,12 @@ const typePill = r => (isNstp(r) ? ' ' + pill('NSTP · not in GWA', 'o') : '');
 const recordInfo = s =>
   `<dl class="kv rec-info">${[
     ['Student', `<b>${esc(s.name)}</b>`],
-    ['Student ID', s.id],
     ['Student number', esc(s.num || '—')],
+    [ID_LABEL, s.id],
     ['Program', esc(progName(s.prog))],
     ['Year level and section', `${yearLabel(s.yr)}, Section ${esc(s.sec)}`],
-    ['Academic standing', esc(s.st || '—')],
+    ['Academic standing', standingCell(s)],
+    ['Academic status', acadCell(s)],
   ]
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
     .join('')}</dl>`;
@@ -339,7 +354,7 @@ function termStats(rs, extra = '') {
   return `<div class="row g-2 my-2">${
     box('Semester GWA', fx(calcGWA(rc))) +
     box('Major GWA', fx(classGWA(rc, 'Major'))) +
-    box('Minor/GENED GWA', fx(classGWA(rc, 'Minor'))) +
+    box('Minor GWA', fx(classGWA(rc, 'Minor'))) +
     box('Units counted', rc.reduce((t, x) => t + x.units, 0)) +
     extra
   }</div>`;
@@ -357,7 +372,7 @@ const gradeTable = (rs, testLabel = 'Test record · not counted') =>
     ])
   );
 const CLS_NOTE =
-  'Major / Minor follows a temporary rule: GENED, GEL 1000/2000/3000 (and the GEL 1000 elective choices GEL 1001–1004), PFIT, Rizal and NSTP subjects, plus the subjects typed Minor in the 2022 curriculum summary (PROFED01–12, CHEMI11, ZOOLO11, HUMPA11, PHYSI11, COMSH01–05), are Minor/GENED; all other subjects are Major. Registrar confirmation of this list is pending.';
+  'Minor subjects include General Education (GENED) and other non-major subjects. The Major / Minor split follows a temporary rule: GENED, GEL 1000/2000/3000 (and the GEL 1000 elective choices GEL 1001–1004), PFIT, Rizal and NSTP subjects, plus the subjects typed Minor in the 2022 curriculum summary (PROFED01–12, CHEMI11, ZOOLO11, HUMPA11, PHYSI11, COMSH01–05), are Minor subjects; all other subjects are Major. Registrar confirmation of this list is pending.';
 
 // "All semesters" view (Academic Records, Admin and Student): read-only, one section per recorded term, oldest first.
 const ALL_SEM = 'all';
@@ -373,7 +388,7 @@ function allSemesters(sid, testLabel) {
   const summary = `<div class="row g-2 my-2">${
     box('Cumulative GWA', fx(calcGWA(rc)), 'All recorded semesters') +
     box('Major GWA', fx(classGWA(rc, 'Major')), 'All semesters') +
-    box('Minor/GENED GWA', fx(classGWA(rc, 'Minor')), 'All semesters') +
+    box('Minor GWA', fx(classGWA(rc, 'Minor')), 'All semesters') +
     box('Subjects recorded', all.length, `${terms.length} semester${terms.length == 1 ? '' : 's'}`) +
     box('Units counted', rc.reduce((t, x) => t + x.units, 0), `${all.reduce((t, x) => t + +x.units, 0)} units recorded`) +
     box('Grades of 5.00', fg)
@@ -582,8 +597,8 @@ const gwaLine = (id, labels, datasets, opts = {}) =>
   });
 
 // ---- Major / Minor subjects (classification rule: classifySubject in data.js) ----
-// Subject code with a small coloured dot: blue = Major, muted gold = Minor/GENED (no separate column).
-const clsName = k => (k == 'Minor' ? 'Minor/GENED subject' : 'Major subject');
+// Subject code with a small coloured dot: blue = Major, muted gold = Minor (no separate column).
+const clsName = k => (k == 'Minor' ? 'Minor subject' : 'Major subject');
 const clsDot = r => {
   const k = classifySubject(r);
   return `<span class="cls-dot dot-${k.toLowerCase()}" title="${clsName(k)}" aria-hidden=true></span>`;
@@ -593,7 +608,7 @@ const clsCode = r => {
   return `<span class="code-cls code-${k.toLowerCase()}" title="${clsName(k)}">${clsDot(r)}${esc(r.code)}<span class=visually-hidden> (${clsName(k)})</span></span>`;
 };
 const clsLegend = () =>
-  `<div class=cls-legend><span><span class="cls-dot dot-major" aria-hidden=true></span>Major subject</span><span><span class="cls-dot dot-minor" aria-hidden=true></span>Minor/GENED subject</span><small>Temporary rule until the official PLMun subject lists are confirmed</small></div>`;
+  `<div class=cls-legend><span><span class="cls-dot dot-major" aria-hidden=true></span>Major subject</span><span><span class="cls-dot dot-minor" aria-hidden=true></span>Minor subject</span><small>Minor subjects include General Education. Temporary rule until PLMun confirms the official subject lists.</small></div>`;
 // Three GWA lines for one student: Overall, Major, Minor (+ the dashed Overall estimate).
 // A term with no Major (or Minor) subjects is left as a gap; nothing is filled in.
 function trioDatasets(cd) {
@@ -602,7 +617,7 @@ function trioDatasets(cd) {
   const ds = [
     line('Overall GWA', cd.actual, PAL.ink, { borderWidth: 3 }),
     line('Major GWA', cd.major, CLS_COLOR.Major.line, { pointStyle: 'rectRot', noLabels: true }),
-    line('Minor/GENED GWA', cd.minor, CLS_COLOR.Minor.line, { pointStyle: 'triangle', borderDash: [3, 3], noLabels: true }),
+    line('Minor GWA', cd.minor, CLS_COLOR.Minor.line, { pointStyle: 'triangle', borderDash: [3, 3], noLabels: true }),
   ];
   // dashed continuation of the Overall line to the next-semester estimate (shown/hidden together with Overall)
   if (cd.estimate)
@@ -626,7 +641,7 @@ function trioValues(a) {
   const rows = a.series.filter(x => x.gwa != null || x.majorGwa != null || x.minorGwa != null);
   return rows.length
     ? `<details class=mt-2><summary class=small>Show the values</summary>${tbl(
-        ['Semester', 'Overall GWA', 'Major GWA', 'Minor/GENED GWA'],
+        ['Semester', 'Overall GWA', 'Major GWA', 'Minor GWA'],
         rows.map(x => [esc(x.name), fx(x.gwa), fx(x.majorGwa), fx(x.minorGwa)])
       )}</details>`
     : '';
@@ -645,12 +660,12 @@ function trioCards(a) {
   return (
     card('mortarboard', 'Latest semester GWA', a.latest, a.trend, 'All subjects') +
     card('journal-bookmark', '<span class="cls-dot dot-major" aria-hidden=true></span>Latest Major GWA', a.major.latest, a.major.trend, 'Major subjects') +
-    card('journal', '<span class="cls-dot dot-minor" aria-hidden=true></span>Latest Minor/GENED GWA', a.minor.latest, a.minor.trend, 'Minor/GENED subjects') +
+    card('journal', '<span class="cls-dot dot-minor" aria-hidden=true></span>Latest Minor GWA', a.minor.latest, a.minor.trend, 'Minor subjects') +
     kpi(
       a.trend == 'Declining' ? 'graph-up-arrow' : 'graph-down-arrow',
       'Overall trend',
       trendText(a.trend),
-      `Major: ${trendText(a.major.trend)} · Minor/GENED: ${trendText(a.minor.trend)}`
+      `Major: ${trendText(a.major.trend)} · Minor: ${trendText(a.minor.trend)}`
     )
   );
 }
@@ -661,7 +676,7 @@ const focusPill = f =>
   `<span class=focus title="${esc(f.text)}">${f.key == 'major' || f.key == 'both' ? '<span class="cls-dot dot-major" aria-hidden=true></span>' : ''}${f.key == 'minor' || f.key == 'both' ? '<span class="cls-dot dot-minor" aria-hidden=true></span>' : ''}${pill(esc(f.focus), FOCUS_PILL[f.key])}</span>`;
 function focusBox(a) {
   const f = academicFocus(a);
-  return `<div class="focus-box focus-${f.key}"><div><small>Recommended academic focus</small>${focusPill(f)}</div><p class=mb-0>${esc(f.text)}</p><small class=text-muted>Based on the Major trend (${trendText(a.major.trend)}) and the Minor/GENED trend (${trendText(a.minor.trend)}). A suggestion for monitoring, not a diagnosis.</small></div>`;
+  return `<div class="focus-box focus-${f.key}"><div><small>Recommended academic focus</small>${focusPill(f)}</div><p class=mb-0>${esc(f.text)}</p><small class=text-muted>Based on the Major trend (${trendText(a.major.trend)}) and the Minor trend (${trendText(a.minor.trend)}). A suggestion for monitoring, not a diagnosis.</small></div>`;
 }
 
 // ---- Student notifications: generated from the signed-in student's own records ----
@@ -671,17 +686,21 @@ const studentNotes = () => {
     lt = latestTermOf(ME.id),
     a = analyzeStudent(ME),
     mine = actsOf(ME.id);
-  if (lt) o.push(`Your GWA for ${esc(lt.name)} is <b>${fx(calcGWA(countedOf(ME.id, lt.id)))}</b>.`);
+  const sd = standingOf(ME);
+  if (sd.key == 'review')
+    o.push(`Two or more grades of 5.00 are recorded for ${esc(sd.term)}. Please talk to your adviser or the Dean's Office about academic support.`);
+  if (lt) o.push(`Your semester GWA for ${esc(lt.name)} is <b>${fx(calcGWA(countedOf(ME.id, lt.id)))}</b>.`);
   else o.push('No graded subjects are recorded for you yet.');
   if (a.trend != 'Insufficient Data')
-    o.push(`Your GWA trend across ${a.terms} semesters is <b>${a.trend.toLowerCase()}</b>.`);
+    o.push(`Your GWA trend over ${a.terms} graded semesters: <b>${esc(a.trend)}</b>${a.trend == 'Improving' ? ' (GWA falling)' : a.trend == 'Declining' ? ' (GWA rising)' : ''}.`);
+  else if (lt) o.push(`Your GWA trend will appear after ${ANALYTICS.minTerms} graded semesters.`);
   if (lt && ME.yr >= 2) {
     const d = evaluateDeansList(ME, lt.id);
-    if (d.key != 'scope') o.push(`Dean's List screening for ${esc(lt.name)}: <b>${statusOf(d)[0]}</b>.`);
+    if (d.key != 'scope') o.push(`Dean's List (preliminary), ${esc(lt.name)}: <b>${statusOf(d)[0]}</b>.`);
   }
   if (ME.yr == HONORS_RULES.screenYear) {
     const e = evaluateHonors(ME);
-    o.push(`Latin Honors screening: <b>${STATUS[e.key][0]}</b>${e.category ? ' (' + esc(e.category) + ')' : ''}.`);
+    o.push(`Latin Honors screening: <b>${STATUS[e.key][0]}</b>${e.category ? ' · ' + esc(e.category) : ''}.`);
   }
   mine
     .filter(x => x.ver != 'Submitted')
@@ -705,24 +724,19 @@ const P = {
   dashboard() {
     const lt = TERMS[TERMS.length - 1];
     return {
-      h: `<section class=term-band aria-label="Selection"><div><h2>Overview</h2><p>Figures are calculated from the current student, grade and activity records.</p></div>
-<div class=tb-filters><label class=visually-hidden for=fd>Program</label><select id=fd class=form-select></select><label class=visually-hidden for=fy>Year level</label><select id=fy class=form-select></select><button id=clr class="btn btn-o btn-sm">Clear</button><span class=small id=sc></span></div>
+      h: `<section class=term-band aria-label="Selection"><div><h2>Overview</h2><p>Filter the figures by program and year level.</p></div>
+<div class=tb-filters><label class=visually-hidden for=fd>Program</label><select id=fd class=form-select></select><label class=visually-hidden for=fy>Year level</label><select id=fy class=form-select></select><button id=clr class="btn btn-o btn-sm">Clear filters</button><span class="small text-muted" id=sc></span></div>
 ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
 <div id=kp class="row kpi-ledger"></div>
-<div class="row g-3 dash-row"><div class=col-lg-5><div class="panel h-100"><b>Needs attention</b><div id=act class=mt-2></div></div></div><div class=col-lg-7 id=w1></div></div>
+<div class="row g-3 dash-row"><div class=col-lg-5><div class=panel><b>Needs attention</b><div id=act class=mt-2></div></div></div><div class=col-lg-7 id=w1></div></div>
 <div class=panel><b>Program summary</b><div id=pt class=mt-2></div></div>
 <div class="row g-3 dash-row"><div class=col-lg-4 id=w2></div><div class=col-lg-4 id=w3></div><div class=col-lg-4 id=w4></div></div>
-<p class="small text-muted mb-0">Honors figures are preliminary screening results, not official decisions. A lower GWA means better performance.</p>`,
+<p class="small text-muted mb-0">A lower GWA means better performance. Honors figures are preliminary screening results, not official decisions.</p>`,
       i() {
-        $('#w1').innerHTML = chartPanel(
-          'c1',
-          'Average GWA per semester',
-          "Average of the students' semester GWAs: overall, Major and Minor subjects",
-          230
-        );
-        $('#w2').innerHTML = chartPanel('c2', 'Academic performance trends', 'Students by GWA trend', 230);
-        $('#w3').innerHTML = chartPanel('c3', 'Latin Honors screening', 'Graduating students, preliminary', 230);
-        $('#w4').innerHTML = chartPanel('c4', 'Verified activities by category', 'Co-curricular activities', 230);
+        $('#w1').innerHTML = chartPanel('c1', 'Average GWA per semester', 'Overall, Major and Minor GWA · lower is better', 230);
+        $('#w2').innerHTML = chartPanel('c2', 'Performance trends', 'Number of students by GWA trend', 230);
+        $('#w3').innerHTML = chartPanel('c3', 'Latin Honors screening', 'Graduating students · preliminary', 230);
+        $('#w4').innerHTML = chartPanel('c4', 'Verified activities', 'Co-curricular activities by category', 230);
         const draw = () => {
           fillSelect('fd', progPairs(S), 'All programs');
           fillSelect('fy', yearPairs(S), 'All year levels');
@@ -734,22 +748,22 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             t = st.trends,
             c = st.co;
           clearCharts();
-          $('#sc').textContent = `${st.n} of ${S.length} students`;
+          $('#sc').textContent = `Showing ${st.n} of ${S.length} students`;
           $('#kp').innerHTML =
-            kpi('people', 'Students', st.n, `${st.active} active`) +
+            kpi('people', 'Students', st.n, `${st.active} with an active account`) +
             kpi(
               'journal-text',
               'Average latest GWA',
               fx(st.avgGwa),
-              `Major ${fx(st.avgMajor)} · Minor ${fx(st.avgMinor)} · lower is better`
+              `Major ${fx(st.avgMajor)} · Minor ${fx(st.avgMinor)}`
             ) +
             kpi(
               'award',
               'Latin Honors candidates',
               h.candidate,
-              h.scope ? `Preliminary · ${h.scope} graduating students` : 'No graduating students'
+              h.scope ? `Preliminary · of ${h.scope} graduating ${pl(h.scope, 'student', 'students')}` : 'No graduating students'
             ) +
-            kpi('hourglass-split', 'Activities awaiting verification', c.submitted, `${c.verified} verified`);
+            kpi('hourglass-split', 'Activities to verify', c.submitted, `${c.verified} already verified`);
           const ai = actionItems(st);
           $('#act').innerHTML = ai.length
             ? ai
@@ -769,7 +783,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   'May need support',
                   'Verified activities',
                 ],
-                st.programs.map(r => [esc(progName(r.prog)), r.students, fx(r.avgGwa), r.honors, r.support, r.verified])
+                st.programs.map(r => [`<span title="${esc(progName(r.prog))}">${esc(progShort(r.prog))}</span>`, r.students, fx(r.avgGwa), r.honors, r.support, r.verified])
               )
             : '<p class="small text-muted mb-0">No students match the selection.</p>';
           if (!st.n) {
@@ -783,15 +797,16 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               ta.map(x => x.short),
               [
                 {
-                  label: 'Overall',
+                  label: 'Overall GWA',
                   data: ta.map(x => (x.avg == null ? null : r2(x.avg))),
                   borderColor: PAL.navy,
                   backgroundColor: PAL.navy,
-                  spanGaps: true,
+                  borderWidth: 3,
+                  spanGaps: false,
                   tension: 0,
                 },
                 {
-                  label: 'Major',
+                  label: 'Major GWA',
                   data: ta.map(x => (x.major == null ? null : r2(x.major))),
                   borderColor: CLS_COLOR.Major.line,
                   backgroundColor: CLS_COLOR.Major.line,
@@ -801,7 +816,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   noLabels: true,
                 },
                 {
-                  label: 'Minor',
+                  label: 'Minor GWA',
                   data: ta.map(x => (x.minor == null ? null : r2(x.minor))),
                   borderColor: CLS_COLOR.Minor.line,
                   backgroundColor: CLS_COLOR.Minor.line,
@@ -812,7 +827,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   noLabels: true,
                 },
               ],
-              { values: true, byTerm: true }
+              { values: true, byTerm: true, titles: ta.map(x => x.name), counts: ta.map(x => x.n) }
             );
           else noData('c1', 'No grades recorded yet.');
           hbar(
@@ -822,9 +837,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             [PAL.green, PAL.steel, PAL.gold, PAL.stone]
           );
           if (h.scope)
-            vbar(
+            hbar(
               'c3',
-              ['Summa', 'Magna', 'Cum Laude', 'Needs review', 'Not met'],
+              ['Summa Cum Laude', 'Magna Cum Laude', 'Cum Laude', 'Needs review', 'Does not meet criteria'],
               [h.summa, h.magna, h.cum, h.review, h.notmet],
               [PAL.ink, PAL.navy, PAL.steel, PAL.gold, PAL.stone]
             );
@@ -853,13 +868,13 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   profile() {
     return {
       h: `<div id=msg></div><div class=panel>
-<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name, student ID or student number"></div>
+<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name, student number or system ID"></div>
 <div class=col-auto><button id=imp class="btn btn-o"><i class="bi bi-upload"></i> Import CSV</button></div><div class=col-auto><button id=add class="btn btn-p"><i class="bi bi-plus-lg"></i> Add student</button></div></div>
-<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Section></select></div><div class="col-6 col-md-auto"><select id=fst class=form-select aria-label=Status><option value="">All statuses</option><option>Active</option><option>Inactive</option></select></div>
+<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Section></select></div><div class="col-6 col-md-auto"><select id=fas class=form-select aria-label="Academic status"><option value="">All academic statuses</option>${ACADEMIC_STATUSES.map(x => `<option>${x}</option>`).join('')}<option value=none>Not recorded</option></select></div><div class="col-6 col-md-auto"><select id=fst class=form-select aria-label="Account status"><option value="">All account statuses</option><option>Active</option><option>Inactive</option></select></div>
 <div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
 <div id=tb></div><div id=pgr></div></div>`,
       i() {
-        const KEYS = ['id', 'num', 'name', 'prog', 'yr', 'gwa', 'st', 'status'],
+        const KEYS = ['num', 'name', 'prog', 'yr', 'gwa', 'stand', 'acad', 'status'],
           pg = pagerState();
         let sk = 'id',
           sd = 1;
@@ -877,6 +892,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             d = $('#fd').value,
             y = $('#fy').value,
             c = $('#fs').value,
+            fa = $('#fas').value,
             stt = $('#fst').value;
           const r = S.filter(
             s =>
@@ -889,35 +905,36 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               (!d || s.prog == d) &&
               (!y || s.yr == y) &&
               (!c || s.sec == c) &&
+              (!fa || (fa == 'none' ? !s.acad : s.acad == fa)) &&
               (!stt || s.status == stt)
-          ).map(s => ({ ...s, gwa: curGWA(s) }));
+          ).map(s => ({ ...s, gwa: curGWA(s), stand: standingOf(s).label }));
           r.sort((a, b) => {
             const x = a[sk],
               z = b[sk];
             return (x == null ? 1 : z == null ? -1 : x > z ? 1 : x < z ? -1 : 0) * sd;
           });
           const rows = pageRows(r, pg).map(s => [
-              s.id,
-              esc(s.num || '—'),
+              `<span class=text-nowrap>${esc(s.num || '—')}</span><br><small class=text-muted title="${esc(ID_HELP)}">ID ${s.id}</small>`,
               `<b>${esc(s.name)}</b>`,
               `<span title="${esc(progName(s.prog))}">${esc(progShort(s.prog))}</span>`,
               yearLabel(s.yr),
               fx(s.gwa),
-              s.st == 'Probation' ? pill('Probation', 'y') : s.st == 'Good Standing' ? 'Good Standing' : pill(esc(s.st), 'o'),
-              pill(s.status, s.status == 'Active' ? 'g' : 'o'),
+              standingCell(s),
+              acadCell(s),
+              acctPill(s),
               `<button class="btn btn-sm btn-o" data-v=${s.id} title="View" aria-label="View ${esc(s.name)}"><i class="bi bi-eye"></i></button> <button class="btn btn-sm btn-o" data-e=${s.id} title="Edit" aria-label="Edit ${esc(s.name)}"><i class="bi bi-pencil"></i></button>`,
             ]);
           $('#tb').innerHTML = r.length
             ? tbl(
                 [
-                  'Student ID',
                   'Student number',
                   'Name',
                   'Program',
                   'Year level',
                   'Latest GWA',
-                  'Standing',
-                  'Status',
+                  'Academic standing',
+                  'Academic status',
+                  'Account status',
                   'Actions',
                 ],
                 rows
@@ -947,19 +964,19 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           if (c2) c2.onclick = clear;
         };
         const clear = () => {
-          ['q', 'fd', 'fy', 'fs', 'fst'].forEach(x => ($('#' + x).value = ''));
+          ['q', 'fd', 'fy', 'fs', 'fas', 'fst'].forEach(x => ($('#' + x).value = ''));
           pg.page = 1;
           draw();
         };
         const view = id => {
           const s = S.find(x => x.id == id),
             hist = historyTerms(s.id),
-            pc = probationCheck(s.id);
+            sd = standingOf(s);
           modal(
             'Student profile',
             `<div class=row><div class="col-md-6"><h5 class=mb-1>${esc(s.name)}</h5><p class="text-muted mb-2">${esc(progName(s.prog))}<br>${yearLabel(s.yr)} · Section ${esc(s.sec)}</p>
-  <dl class="kv kv-1"><div><dt>Student ID</dt><dd>${s.id}</dd></div><div><dt>Student number</dt><dd>${esc(s.num || '—')}</dd></div><div><dt>Standing</dt><dd>${esc(s.st)}</dd></div><div><dt>Status</dt><dd>${esc(s.status)}</dd></div><div><dt>Sign-in account</dt><dd>${s.hasAccount ? 'Yes' : 'Not yet'}</dd></div><div><dt>Latest GWA</dt><dd>${fx(curGWA(s))}</dd></div></dl>
-  ${pc.met ? `<div class="alert alert-warning py-2 small">Two grades of 5.00 in ${esc(pc.term)}: meets the probation criterion in the Student Handbook. Placement on probation is upon the Dean's recommendation.</div>` : ''}</div>
+  <dl class="kv kv-1"><div><dt>Student number</dt><dd>${esc(s.num || '—')}</dd></div><div><dt>${ID_LABEL}</dt><dd>${s.id}</dd></div><div><dt>Academic standing</dt><dd>${pill(sd.label, sd.color)}</dd></div><div><dt>Recorded standing</dt><dd>${sd.recorded ? esc(sd.recorded) : '<span class=text-muted>None recorded</span>'}</dd></div><div><dt>Academic status</dt><dd>${acadCell(s)}</dd></div><div><dt>Account status</dt><dd>${acctPill(s)}</dd></div><div><dt>Sign-in account</dt><dd>${s.hasAccount ? 'Created' : 'Not yet created'}</dd></div><div><dt>Latest GWA</dt><dd>${fx(curGWA(s))}</dd></div></dl>
+  <div class="alert ${sd.key == 'review' ? 'alert-warning' : 'alert-light border'} py-2 small">${esc(sd.note)}</div></div>
   <div class="col-md-6"><b>GWA history</b>${
     hist.length
       ? tbl(
@@ -987,13 +1004,14 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             sec: '',
             st: 'Pending Verification',
             status: 'Active',
+            acad: null,
           };
           const lock = e && s.hasAccount;
           modal(
             e ? 'Edit student' : 'Add student',
             `<form id=sf novalidate><div id=fe></div><div class="row g-3">
-  <div class="col-md-6"><label class=form-label for=fid>Student ID</label><input id=fid type=number min=1 max=999999999 class=form-control required value="${s.id}" ${e ? 'readonly' : ''}><div class=invalid-feedback>Enter a numeric student ID.</div></div>
-  <div class="col-md-6"><label class=form-label for=fnum>Student number</label><input id=fnum class=form-control required maxlength=20 pattern="[A-Za-z0-9][A-Za-z0-9\\-]{3,19}" value="${esc(s.num || '')}" ${lock ? 'readonly' : ''}><div class=form-text>${lock ? "Used as the student's sign-in username, so it cannot be changed here." : "Also used as the student's sign-in username."}</div><div class=invalid-feedback>4–20 letters, numbers or dashes.</div></div>
+  <div class="col-md-6"><label class=form-label for=fnum>Student number</label><input id=fnum class=form-control required maxlength=20 pattern="[A-Za-z0-9][A-Za-z0-9\\-]{3,19}" value="${esc(s.num || '')}" ${lock ? 'readonly' : ''}><div class=form-text>Official PLMun student number. ${lock ? "It is the student's sign-in username, so it cannot be changed here." : "Also used as the student's sign-in username."}</div><div class=invalid-feedback>4–20 letters, numbers or dashes.</div></div>
+  <div class="col-md-6"><label class=form-label for=fid>${ID_LABEL}</label><input id=fid type=number min=1 max=999999999 class=form-control required value="${s.id}" ${e ? 'readonly' : ''}><div class=form-text>${ID_HELP}${e ? ' It cannot be changed.' : ''}</div><div class=invalid-feedback>Enter a whole number.</div></div>
   <div class="col-md-4"><label class=form-label for=fln>Last name</label><input id=fln class=form-control required maxlength=60 value="${esc(s.last || '')}"><div class=invalid-feedback>Last name is required.</div></div>
   <div class="col-md-4"><label class=form-label for=ffn>First name</label><input id=ffn class=form-control required maxlength=60 value="${esc(s.first || '')}"><div class=invalid-feedback>First name is required.</div></div>
   <div class="col-md-4"><label class=form-label for=fmn>Middle name <small class=text-muted>(optional)</small></label><input id=fmn class=form-control maxlength=60 value="${esc(s.middle || '')}"></div>
@@ -1008,24 +1026,33 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     s.yr
   )}</div>
   <div class="col-md-2"><label class=form-label for=fsec>Section</label><input id=fsec class=form-control required maxlength=3 pattern="[A-Za-z0-9]{1,3}" value="${esc(s.sec)}"><div class=invalid-feedback>1–3 letters or numbers.</div></div>
-  <div class="col-md-6"><label class=form-label for=fst2>Academic standing</label>${sel(
-    'fst2',
-    [
-      ['Pending Verification', 'Pending Verification'],
-      ['Good Standing', 'Good Standing'],
-      ['Probation', 'Probation'],
-    ],
-    s.st
-  )}<div class=form-text>Keep “Pending Verification” until the standing is confirmed with the Registrar or the Dean.</div></div>
-  <div class="col-md-6"><label class=form-label for=fss>Status</label>${sel(
+  <div class="col-md-6"><label class=form-label for=fas2>Academic status</label>${sel(
+    'fas2',
+    [['', 'Not recorded']].concat(ACADEMIC_STATUSES.map(x => [x, x])),
+    s.acad || ''
+  )}<div class=form-text>Enrollment classification. Official definitions are pending PLMun confirmation.</div></div>
+  <div class="col-md-6"><label class=form-label for=fss>Account status</label>${sel(
     'fss',
     [
       ['Active', 'Active'],
       ['Inactive', 'Inactive'],
     ],
     s.status
-  )}<div class=form-text>Status of the student record. It does not block signing in; sign-in accounts are activated or deactivated in Settings › User accounts.</div></div></div>
-  <p class="small text-muted mt-3 mb-0">The GWA is calculated from Academic Records.</p>
+  )}<div class=form-text>Whether this student's AEI record is active. Sign-in access is managed in Settings › User accounts.</div></div>
+  ${
+    e
+      ? `<div class="col-md-6"><label class=form-label for=fst2>Recorded academic standing</label>${sel(
+          'fst2',
+          [
+            ['Pending Verification', 'None recorded (Pending Verification)'],
+            ['Good Standing', 'Good Standing'],
+            ['Probation', 'Probation'],
+          ],
+          s.st
+        )}<div class=form-text>Record a standing only after the Registrar or the Dean confirms it. The system also evaluates the standing from the academic records.</div></div>`
+      : ''
+  }</div>
+  <p class="small text-muted mt-3 mb-0">The GWA and the evaluated academic standing are calculated from Academic Records.</p>
   <div class="text-end mt-3"><button type=button class="btn btn-o" data-bs-dismiss=modal>Cancel</button> <button class="btn btn-p" id=sfb>${e ? 'Save changes' : 'Add student'}</button></div></form>`
           );
           $('#sf').onsubmit = ev => {
@@ -1036,7 +1063,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             const err = t => ($('#fe').innerHTML = `<div class="alert alert-danger py-2">${t}</div>`);
             if (!f.checkValidity()) return err('Please correct the highlighted fields.');
             const id = +$('#fid').value;
-            if (!e && S.some(x => x.id == id)) return err(`Student ID ${id} already exists.`);
+            if (!e && S.some(x => x.id == id)) return err(`${ID_LABEL} ${id} already exists.`);
             const d = {
               student_id: $('#fid').value.trim(),
               student_number: $('#fnum').value.trim(),
@@ -1046,8 +1073,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               program: $('#fp').value,
               year_level: $('#fyl').value,
               section: $('#fsec').value.trim().toUpperCase(),
-              standing: $('#fst2').value,
+              standing: e ? $('#fst2').value : 'Pending Verification',
               status: $('#fss').value,
+              academic_status: $('#fas2').value,
             };
             $('#sfb').disabled = true;
             post(AUTH.urls.students, { action: e ? 'update' : 'create', student: d })
@@ -1070,6 +1098,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   section: 'fsec',
                   standing: 'fst2',
                   status: 'fss',
+                  academic_status: 'fas2',
                 });
                 err(errList(x));
               });
@@ -1079,7 +1108,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           const NEED = ['student_id', 'student_number', 'program', 'year_level', 'section'];
           modal(
             'Import students (CSV)',
-            `<p class=small>Choose a <b>.csv</b> file with the columns <code>${NEED.join(', ')}</code> and either <code>name</code> (“Last, First M.”) or <code>last_name</code> and <code>first_name</code>. Optional: <code>middle_name</code>, <code>standing</code> (Pending Verification if empty), <code>status</code>. The program can be the program code or its official name. Grades are imported in Academic Records. Nothing is saved until you confirm.</p>
+            `<p class=small>Choose a <b>.csv</b> file with the columns <code>${NEED.join(', ')}</code> and either <code>name</code> (“Last, First M.”) or <code>last_name</code> and <code>first_name</code>. Optional: <code>middle_name</code>, <code>academic_status</code> (${ACADEMIC_STATUSES.join(', ')}; empty = not recorded), <code>status</code> (account status: Active or Inactive; Active if empty). <code>student_id</code> is the internal system ID; <code>student_number</code> is the official PLMun number. The program can be the program code or its official name.</p><p class=small>Academic standing is <b>not</b> entered here: it is evaluated from the academic records. When you tick “Update”, empty optional columns keep the values already saved. Grades are imported in Academic Records. Nothing is saved until you confirm.</p>
   <details class="small mb-2"><summary>Program codes</summary>${tbl(
     ['Code', 'Program'],
     PROGRAMS.map(p => [esc(p.code), esc(p.name)])
@@ -1088,7 +1117,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           $('#tp').onclick = () =>
             dl(
               'students_template.csv',
-              'student_id,student_number,last_name,first_name,middle_name,program,year_level,section,standing,status\n'
+              'student_id,student_number,last_name,first_name,middle_name,program,year_level,section,academic_status,status\n'
             );
           $('#fi').onchange = ev => {
             const f = ev.target.files[0],
@@ -1120,8 +1149,11 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                     err = [],
                     idr = g('student_id'),
                     pr = PROGRAMS.find(p => [p.code, p.name, p.short].some(x => x.toLowerCase() == progCode(g('program')).toLowerCase() || x.toLowerCase() == g('program').toLowerCase())),
-                    std = STD.find(x => x.toLowerCase() == (g('standing') || 'Pending Verification').toLowerCase()),
-                    sta = STA.find(x => x.toLowerCase() == (g('status') || 'Active').toLowerCase()),
+                    // Empty optional values stay empty: the server uses the default for a new student and keeps the
+                    // saved value for an existing one.
+                    std = g('standing') ? STD.find(x => x.toLowerCase() == g('standing').toLowerCase()) : '',
+                    sta = g('status') ? STA.find(x => x.toLowerCase() == g('status').toLowerCase()) : '',
+                    aca = g('academic_status') ? ACADEMIC_STATUSES.find(x => x.toLowerCase() == g('academic_status').toLowerCase()) : '',
                     sep = !!g('last_name'),
                     o = {
                       id: +idr,
@@ -1137,8 +1169,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                       program: pr ? pr.code : g('program'),
                       year_level: g('year_level'),
                       section: o.sec,
-                      standing: std || g('standing'),
-                      status: sta || g('status'),
+                      standing: std == null ? g('standing') : std,
+                      status: sta == null ? g('status') : sta,
+                      academic_status: aca == null ? g('academic_status') : aca,
                     };
                   if (sep)
                     Object.assign(data, {
@@ -1147,7 +1180,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                       middle_name: g('middle_name'),
                     });
                   else data.name = g('name');
-                  if (!/^\d+$/.test(idr) || o.id < 1) err.push('Student ID must be a positive whole number');
+                  if (!/^\d+$/.test(idr) || o.id < 1) err.push('Student ID (system) must be a positive whole number');
                   if (!/^[A-Za-z0-9][A-Za-z0-9-]{3,19}$/.test(o.num))
                     err.push('Student number must be 4–20 letters, numbers or dashes');
                   if (sep) {
@@ -1161,15 +1194,16 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   if (!pr) err.push(`Unknown program “${g('program')}”`);
                   if (!/^[1-4]$/.test(g('year_level'))) err.push('Year level must be 1–4');
                   if (!/^[A-Za-z0-9]{1,3}$/.test(o.sec)) err.push('Section must be 1–3 letters or numbers');
-                  if (!std) err.push('Standing must be Pending Verification, Good Standing or Probation');
-                  if (!sta) err.push('Status must be Active or Inactive');
+                  if (std == null) err.push('Standing (optional) must be Pending Verification, Good Standing or Probation');
+                  if (sta == null) err.push('Account status must be Active or Inactive');
+                  if (aca == null) err.push(`Academic status must be empty or one of: ${ACADEMIC_STATUSES.join(', ')}`);
                   const other = S.find(s => String(s.num || '').toLowerCase() == o.num.toLowerCase() && s.id != o.id);
-                  if (other) err.push(`Student number already used by student ${other.id}`);
+                  if (other) err.push(`Student number already used by ${other.name}`);
                   let st = 'ok';
                   if (err.length) st = 'err';
                   else if (seen[o.id]) {
                     st = 'err';
-                    err.push('Duplicate student ID in this file');
+                    err.push('Duplicate Student ID (system) in this file');
                   } else if (seenN[o.num.toLowerCase()]) {
                     st = 'err';
                     err.push('Duplicate student number in this file');
@@ -1184,11 +1218,11 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               out.innerHTML =
                 `<div class="alert alert-info py-2 small"><b>${cnt('ok')}</b> new · <b>${cnt('dup')}</b> already exist (tick “Update” to replace the profile) · <b>${cnt('err')}</b> with errors${L.length > 501 ? ' · only the first 500 rows were read' : ''}</div>` +
                 tbl(
-                  ['Line', 'Student ID', 'Student number', 'Name', 'Program', 'Result'],
+                  ['Line', 'Student number', ID_LABEL, 'Name', 'Program', 'Result'],
                   res.map((x, n) => [
                     x.line,
-                    esc(x.o.id || '?'),
                     esc(x.o.num || '?'),
+                    esc(x.o.id || '?'),
                     esc(x.o.name),
                     esc(x.o.prog ? progShort(x.o.prog) : '?'),
                     x.st == 'ok'
@@ -1234,7 +1268,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           };
         };
         fill();
-        ['q', 'fd', 'fy', 'fs', 'fst'].forEach(
+        ['q', 'fd', 'fy', 'fs', 'fas', 'fst'].forEach(
           x =>
             ($('#' + x).oninput = () => {
               pg.page = 1;   // new search or filter: back to the first page
@@ -1340,7 +1374,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   ${termStats(rs, `<div class="col-6 col-md"><div class=stat>Grades of 5.00<b>${fg}</b></div></div>`)}
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1 mt-3"><b>Subjects</b><span>${draft ? `<button class="btn btn-p btn-sm" id=sv><i class="bi bi-check-lg"></i> Save changes</button> <button class="btn btn-o btn-sm" id=cn>Cancel</button>` : `<button class="btn btn-o btn-sm" id=ad><i class="bi bi-plus-lg"></i> Add subject</button> <button class="btn btn-p btn-sm" id=ed ${rs.length ? '' : 'disabled'}><i class="bi bi-pencil"></i> Edit grades</button>`}</span></div>
   ${draft ? '<div id=ve></div><p class="small text-muted mb-2">Editing: the student and term are locked until you save or cancel. Remarks follow the grade; the colour beside the code follows the subject code.</p>' : ''}${grid}${clsLegend()}
-  <p class="small text-muted mt-2 mb-0">Semester GWA = total of (units × grade) ÷ total units, rounded to two decimals; Major and Minor/GENED GWA use the same formula with only those subjects. NSTP subjects are recorded but not counted.${fg >= STANDING_RULE.failCount ? " <b>Two or more 5.00 grades this term: meets the probation criterion</b> (placement on probation is upon the Dean's recommendation)." : ''}</p>`
+  <p class="small text-muted mt-2 mb-0">Semester GWA = total of (units × grade) ÷ total units, rounded to two decimals; Major and Minor GWA use the same formula with only those subjects. NSTP subjects are recorded but not counted.${fg >= STANDING_RULE.failCount ? " <b>Two or more 5.00 grades this term: meets the probation criterion</b> (placement on probation is upon the Dean's recommendation)." : ''}</p>`
   }
   <p class="small text-muted mt-1 mb-0">${CLS_NOTE}</p>
   </div></div></div>`;
@@ -1511,15 +1545,15 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           };
         };
         const importer = () => {
-          const NEED = ['student_id', 'subject_code', 'units', 'grade'];
+          const NEED = ['subject_code', 'units', 'grade'];
           modal(
             'Import academic records (CSV)',
-            `<p class=small>Choose a <b>.csv</b> file with the columns <code>${NEED.join(', ')}</code>, <code>subject_description</code>, and the term as <code>academic_year</code> and <code>semester</code> (for example 2025-2026 and 1st Semester). Optional: <code>subject_type</code> (Academic or NSTP; Academic if empty) and <code>remarks</code>. Grades must follow the grading scale (1.00–3.00 in steps of 0.25, or 5.00). Nothing is saved until you confirm.</p><input type=file id=fi accept=".csv" class=form-control aria-label="CSV file"><button id=tp class="btn btn-sm btn-o mt-2">Download template</button><div id=pvw class=mt-3></div>`
+            `<p class=small>Choose a <b>.csv</b> file with the columns <code>student_number</code> (official PLMun number) or <code>student_id</code> (internal system ID), <code>${NEED.join(', ')}</code>, <code>subject_description</code>, and the term as <code>academic_year</code> and <code>semester</code> (for example 2025-2026 and 1st Semester). Optional: <code>subject_type</code> (Academic or NSTP; Academic if empty) and <code>remarks</code>. Grades must follow the grading scale (1.00–3.00 in steps of 0.25, or 5.00). Nothing is saved until you confirm.</p><input type=file id=fi accept=".csv" class=form-control aria-label="CSV file"><button id=tp class="btn btn-sm btn-o mt-2">Download template</button><div id=pvw class=mt-3></div>`
           );
           $('#tp').onclick = () =>
             dl(
               'academic_records_template.csv',
-              'student_id,academic_year,semester,subject_code,subject_description,subject_type,units,grade\n'
+              'student_number,academic_year,semester,subject_code,subject_description,subject_type,units,grade\n'
             );
           $('#fi').onchange = ev => {
             const f = ev.target.files[0],
@@ -1539,13 +1573,17 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               if (!H.includes('term') && !(H.includes('academic_year') && H.includes('semester')))
                 miss.push('academic_year and semester');
               if (!H.includes('subject_description') && !H.includes('subject_title')) miss.push('subject_description');
+              if (!H.includes('student_id') && !H.includes('student_number')) miss.push('student_number (or student_id)');
               if (miss.length)
                 return (out.innerHTML = `<div class="alert alert-danger">Missing column(s): ${esc(miss.join(', '))}</div>`);
               const col = n => H.indexOf(n),
                 seen = {},
                 res = L.slice(1, 501).map((c, n) => {
                   const g = n2 => (col(n2) < 0 ? '' : (c[col(n2)] || '').trim()),
-                    sidr = g('student_id'),
+                    numr = g('student_number'),
+                    byNum = !g('student_id') && !!numr,
+                    who = byNum ? S.find(s => String(s.num || '').toLowerCase() == numr.toLowerCase()) : S.find(s => String(s.id) == g('student_id')),
+                    sidr = byNum ? (who ? String(who.id) : '') : g('student_id'),
                     byYear = !g('term'),
                     term = byYear
                       ? termByYearSem(g('academic_year'), g('semester'))
@@ -1565,8 +1603,14 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                     units: g('units'),
                     grade: normGrade(g('grade')),
                   };
-                  if (!/^\d+$/.test(sidr) || !S.some(s => s.id == o.sid)) err.push(`Student ID “${sidr}” not found`);
-                  if (!term) err.push('Academic year and semester do not match a term');
+                  if (byNum && !who) err.push(`Student number “${numr}” not found`);
+                  else if (!/^\d+$/.test(sidr) || !who) err.push(`Student ID (system) “${sidr}” not found`);
+                  else if (numr && String(who.num || '').toLowerCase() != numr.toLowerCase())
+                    err.push('Student ID (system) and student number belong to different students');
+                  if (!term)
+                    err.push(
+                      `${g('academic_year') || g('term') || 'This term'} ${g('semester')} is not set up as an academic term yet (ask the system administrator to add it)`
+                    );
                   err.push(...Object.values(validateSubject(o)));
                   o.remarks = GRADE_SCALE.includes(o.grade) ? autoRemark(o.grade) : '';
                   const rm = g('remarks');
@@ -1583,8 +1627,10 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   return {
                     line: n + 2,
                     o,
+                    who,
                     raw: {
                       student_id: sidr,
+                      student_number: numr,
                       term: o.tid || '',
                       academic_year: g('academic_year'),
                       semester: g('semester'),
@@ -1606,7 +1652,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   ['Line', 'Student', 'Term', 'Code', 'Type', 'Units', 'Grade', 'Result'],
                   res.map((x, n) => [
                     x.line,
-                    esc(x.o.sid || '?'),
+                    x.who ? `${esc(x.who.num)}<br><small class=text-muted>${esc(x.who.name)}</small>` : '?',
                     x.o.tid ? esc(termName(x.o.tid)) : '?',
                     esc(x.o.code),
                     esc(x.o.type),
@@ -1782,9 +1828,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                 )
               : tab == 'latin'
                 ? tbl(
-                    ['Student ID', 'Name', 'Program', 'GWA', 'Possible category', 'Result', 'Reason', ''],
+                    ['Student number', 'Name', 'Program', 'GWA', 'Possible category', 'Result', 'Reason', ''],
                     rows.map(e => [
-                      e.s.id,
+                      esc(e.s.num),
                       `<b>${esc(e.s.name)}</b>`,
                       esc(progShort(e.s.prog)),
                       fx(e.gwa),
@@ -1796,9 +1842,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   )
                 : tab == 'deans'
                   ? tbl(
-                      ['Student ID', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason', ''],
+                      ['Student number', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason', ''],
                       rows.map(e => [
-                        e.s.id,
+                        esc(e.s.num),
                         `<b>${esc(e.s.name)}</b>`,
                         esc(progShort(e.s.prog)),
                         yearLabel(e.s.yr),
@@ -1810,9 +1856,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                       ])
                     )
                   : tbl(
-                      ['Student ID', 'Name', 'Program', 'Lowest grade', 'Verified activities', 'Result', 'Reason', ''],
+                      ['Student number', 'Name', 'Program', 'Lowest grade', 'Verified activities', 'Result', 'Reason', ''],
                       rows.map(e => [
-                        e.s.id,
+                        esc(e.s.num),
                         `<b>${esc(e.s.name)}</b>`,
                         esc(progShort(e.s.prog)),
                         fx(e.low),
@@ -1860,13 +1906,14 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     return {
       h: `<div class=note><i class="bi bi-info-circle"></i> Trends and estimates are calculated from the recorded semester GWAs with a straight-line fit. Estimates are not guaranteed outcomes, and the support indicator is a monitoring aid, not a judgment.</div>
 <div class="row kpi-ledger" id=ac></div>
-<div class="panel filter-panel"><div class="row g-2 align-items-center"><div class=col><label class=visually-hidden for=q>Search students</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=q type=search class=form-control placeholder="Search by student name or ID" autocomplete=off></div></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div><div class="row g-2 mt-0"><div class="col-6 col-md-4 col-xl"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-4 col-xl"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-4 col-xl"><div class="dropdown trend-pick"><button id=ft class="form-select text-start" type=button data-bs-toggle=dropdown data-bs-auto-close=outside aria-expanded=false aria-haspopup=true aria-label="Trend filter">All trends</button><div class="dropdown-menu trend-menu" role=group aria-label="Trends to include">${['Improving', 'Stable', 'Declining', ['Insufficient Data', 'Not enough data']]
+<div class="panel filter-panel"><div class="row g-2 align-items-center"><div class=col><label class=visually-hidden for=q>Search students</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=q type=search class=form-control placeholder="Search by student name or student number" autocomplete=off></div></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div><div class="row g-2 mt-0"><div class="col-6 col-md-4 col-xl"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-4 col-xl"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-4 col-xl"><div class="dropdown trend-pick"><button id=ft class="form-select text-start" type=button data-bs-toggle=dropdown data-bs-auto-close=outside aria-expanded=false aria-haspopup=true aria-label="Trend filter">All trends</button><div class="dropdown-menu trend-menu" role=group aria-label="Trends to include">${['Improving', 'Stable', 'Declining', ['Insufficient Data', 'Not enough data']]
           .map(t => (Array.isArray(t) ? t : [t, t]))
           .map(([v, l]) => `<label class="dropdown-item form-check"><input class=form-check-input type=checkbox name=ftc value="${v}"> ${l}</label>`)
           .join('')}<div class=dropdown-divider></div><button type=button class="btn btn-sm btn-o w-100" id=ftall>All trends</button></div></div></div><div class="col-6 col-md-4 col-xl"><select id=fr class=form-select aria-label="Support indicator"><option value="">All indicators</option><option value=needs>May need support</option><option value=ok>No flags</option><option value=insufficient>Not enough data</option></select></div><div class="col-12 col-md-4 col-xl"><select id=so class=form-select aria-label=Sort><option value=lb>Sort: latest GWA, best first</option><option value=lw>Sort: latest GWA, lowest first</option><option value=tw>Sort: declining first</option><option value=na>Sort: name</option></select></div></div></div>
 <div class="row kpi-ledger" id=sc hidden></div>
-<div class="row g-3"><div class="col-lg-8 col-xl-9"><div class=panel><div class="chart-head d-flex justify-content-between flex-wrap gap-2"><div><b id=ct>Average GWA by trend group</b><small id=cst>Filtered students</small></div><label class=visually-hidden for=cs>Student</label><select id=cs class="form-select form-select-sm w-auto" style="max-width:260px"></select></div><div class=chart-box style="height:360px"><canvas id=c1 role=img aria-label="GWA trend chart"></canvas></div><div id=cn class="small text-muted mt-2"></div><div id=cf></div><div id=cv></div></div></div>
+<div class="row g-3"><div class="col-lg-8 col-xl-9"><div class=panel><div class="chart-head d-flex justify-content-between flex-wrap gap-2"><div><b id=ct>Average GWA by trend group</b><small id=cst>Filtered students</small></div><div class="d-flex flex-wrap gap-2"><label class=visually-hidden for=cg>Chart view</label><select id=cg class="form-select form-select-sm w-auto"><option value="">Overall, Major and Minor</option><option value=yr>Compare year levels</option></select><label class=visually-hidden for=cs>Student</label><select id=cs class="form-select form-select-sm w-auto" style="max-width:260px"></select></div></div><div class=chart-box style="height:360px"><canvas id=c1 role=img aria-label="GWA trend chart"></canvas></div><div id=cn class="small text-muted mt-2"></div><div id=cf></div><div id=cv></div></div></div>
 <div class="col-lg-4 col-xl-3" id=w2></div></div>
+<div class=panel><b>Records by year level</b><small class="d-block text-muted">Filtered students. A trend needs at least ${ANALYTICS.minTerms} graded semesters; students with fewer still show their actual GWAs.</small><div id=yc class="mt-2 dense"></div></div>
 <div class=panel><b>Student analysis</b><div id=tb class="mt-2 dense"></div></div>
 <div class=panel><details><summary><b>How trends and estimates are calculated</b></summary><div id=rules class="small mt-2"></div></details></div>`,
       i() {
@@ -1880,7 +1927,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
         const setTrends = list => $$('input[name=ftc]').forEach(c => (c.checked = list.includes(c.value)));
         $('#w2').innerHTML = chartPanel('c2', 'Trend summary', 'Filtered students (overall GWA)', 360);
         $('#rules').innerHTML =
-          `<p class=mb-1><b>Semester GWA</b>: the units-weighted average of the semester's counted subjects (NSTP not counted). A lower GWA means better performance.</p><p class=mb-1><b>Major and Minor/GENED GWA</b>: the same units-weighted average, using only the semester's Major subjects or only its Minor/GENED subjects. A semester without subjects of that kind has no value (a gap in the chart). Each has its own trend, calculated the same way.</p><p class=mb-1><b>Graph</b>: with no student chosen, each point is the average of the semester GWAs of the students who match <i>all</i> the filters (search, program, year level, trend, indicator) and have grades in that semester. The Trend filter decides which students are included; the legend only shows or hides the Overall, Major and Minor/GENED lines.</p><p class=mb-1><b>Recommended academic focus</b> (from the Major and Minor/GENED trends):</p><ul class=mb-1><li>Both declining: <i>Major and Minor/GENED</i>.</li><li>Only Major declining: <i>Major Subjects</i>.</li><li>Only Minor/GENED declining: <i>Minor/GENED Subjects</i>.</li><li>Neither declining: <i>Maintain Performance</i>. If the overall trend still declines, the label is <i>Monitor Overall GWA</i>.</li><li>Fewer than ${C.minTerms} graded semesters in either category: <i>Insufficient Data</i>, with no category-specific recommendation.</li></ul><p class=mb-1>It is a suggestion for monitoring, not a diagnosis.</p><p class=mb-1><b>Trend</b>: a straight line is fitted through the semester GWAs. A change of more than ${C.flat.toFixed(2)} per semester is <i>Improving</i> (GWA falling) or <i>Declining</i> (GWA rising); otherwise <i>Stable</i>. At least ${C.minTerms} graded semesters are needed.</p><p class=mb-1><b>Estimate</b>: the same line extended one semester, kept within 1.00–5.00. It is an estimate, not a guaranteed result.</p><p class=mb-0><b>May need support</b> when the trend is declining, the latest GWA is above ${C.watchGwa.toFixed(2)}, or a 5.00 grade was recorded in the latest semester. These monitoring settings are set in the system and are not university policy.</p>`;
+          `<p class=mb-1><b>Semester GWA</b>: the units-weighted average of the semester's counted subjects (NSTP not counted). A lower GWA means better performance.</p><p class=mb-1><b>Major and Minor GWA</b>: the same units-weighted average, using only the semester's Major subjects or only its Minor subjects. A semester without subjects of that kind has no value (a gap in the chart). Each has its own trend, calculated the same way.</p><p class=mb-1><b>Graph</b>: with no student chosen, each point is the average of the semester GWAs of the students who match <i>all</i> the filters (search, program, year level, trend, indicator) and have grades in that semester. The Trend filter decides which students are included; the legend only shows or hides the Overall, Major and Minor lines.</p><p class=mb-1><b>Compare year levels</b>: one line per year level (1st to 4th year), each point the average semester GWA of that year level's filtered students with grades in that semester. A year level without graded semesters has no line; the table <i>Records by year level</i> shows why.</p><p class=mb-1><b>Recommended academic focus</b> (from the Major and Minor trends):</p><ul class=mb-1><li>Both declining: <i>Major and Minor</i>.</li><li>Only Major declining: <i>Major Subjects</i>.</li><li>Only Minor declining: <i>Minor Subjects</i>.</li><li>Neither declining: <i>Maintain Performance</i>. If the overall trend still declines, the label is <i>Monitor Overall GWA</i>.</li><li>Fewer than ${C.minTerms} graded semesters in either category: <i>Insufficient Data</i>, with no category-specific recommendation.</li></ul><p class=mb-1>It is a suggestion for monitoring, not a diagnosis.</p><p class=mb-1><b>Trend</b>: a straight line is fitted through the semester GWAs. A change of more than ${C.flat.toFixed(2)} per semester is <i>Improving</i> (GWA falling) or <i>Declining</i> (GWA rising); otherwise <i>Stable</i>. At least ${C.minTerms} graded semesters are needed.</p><p class=mb-1><b>Estimate</b>: the same line extended one semester, kept within 1.00–5.00. It is an estimate, not a guaranteed result.</p><p class=mb-0><b>May need support</b> when the trend is declining, the latest GWA is above ${C.watchGwa.toFixed(2)}, or a 5.00 grade was recorded in the latest semester. These monitoring settings are set in the system and are not university policy.</p>`;
         const cmp = (f, d) => (a, b) => {
           const x = f(a),
             y = f(b);
@@ -1904,7 +1951,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           const r = all
             .filter(
               a =>
-                (!q || a.s.name.toLowerCase().includes(q) || String(a.s.id).includes(q)) &&
+                (!q || a.s.name.toLowerCase().includes(q) || String(a.s.num || '').toLowerCase().includes(q) || String(a.s.id) == q) &&
                 (!fd || a.s.prog == fd) &&
                 (!fy || a.s.yr == fy) &&
                 (!ft.length || ft.includes(a.trend)) &&
@@ -1925,33 +1972,79 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             '<option value="">All filtered students</option>' +
             r
               .filter(a => a.terms)
-              .map(a => `<option value=${a.s.id}>${esc(a.s.name)} (${a.s.id})</option>`)
+              .map(a => `<option value=${a.s.id}>${esc(a.s.name)} (${esc(a.s.num)})</option>`)
               .join('');
           cs.value = r.some(a => a.s.id == keep) ? keep : '';
           clearCharts();
           const one = cs.value ? all.find(a => a.s.id == cs.value) : null;
+          $('#cg').disabled = !!one;   // the year-level comparison is a group view
+          $('#yc').innerHTML = tbl(
+            ['Year level', 'Students', 'With grades', 'Graded semesters', 'With a trend', 'Note'],
+            yearLevelCoverage(r).map(c => [
+              yearLabel(c.yr),
+              c.students,
+              c.withGrades,
+              c.minTerms == null ? '—' : c.minTerms == c.maxTerms ? c.minTerms : `${c.minTerms}–${c.maxTerms}`,
+              c.withTrend,
+              `<small class=text-muted>${
+                !c.students
+                  ? 'No students in this selection.'
+                  : !c.withGrades
+                    ? 'No graded semesters recorded yet.'
+                    : c.withTrend < c.withGrades
+                      ? `${c.withGrades - c.withTrend} with fewer than ${ANALYTICS.minTerms} graded semesters (no trend yet).`
+                      : 'All students with grades have a trend.'
+              }</small>`,
+            ])
+          );
           $('#sc').hidden = !one;
           $('#sc').innerHTML = one ? trioCards(one) : '';
           $('#cv').innerHTML = one ? trioValues(one) : '';
           $('#cf').innerHTML = one ? focusBox(one) : '';
           if (one) {
             $('#ct').textContent = 'Academic performance trend: ' + one.s.name;
-            $('#cst').textContent = `Overall, Major and Minor/GENED GWA · ${one.terms} graded semester${one.terms == 1 ? '' : 's'} · lower is better`;
+            $('#cst').textContent = `Overall, Major and Minor GWA · ${one.terms} graded semester${one.terms == 1 ? '' : 's'} · lower is better`;
             trioChart('c1', one);
             $('#cn').textContent =
               one.forecast == null
                 ? 'Not enough graded semesters for an overall estimate. Click a legend item to show or hide a line.'
                 : `Dashed navy line: estimated overall GWA for ${one.nextName} (${fx(one.forecast)}); estimates are not guaranteed results. Click a legend item to show or hide a line.`;
+          } else if ($('#cg').value == 'yr') {
+            // Year-level comparison: one Overall GWA line per year level (only year levels with graded semesters).
+            const yl = yearLevelAverages(r.map(a => a.s)),
+              YC = { 1: PAL.steel, 2: PAL.gold, 3: PAL.green, 4: PAL.navy },
+              base = termAverages([]);
+            $('#ct').textContent = 'Average GWA by year level';
+            $('#cst').textContent = 'Overall GWA per semester for each year level · filtered students · lower is better';
+            if (yl.length) {
+              gwaLine(
+                'c1',
+                base.map(x => x.short),
+                yl.map(y => ({
+                  label: yearLabel(y.yr),
+                  data: y.terms.map(x => (x.avg == null ? null : r2(x.avg))),
+                  borderColor: YC[y.yr],
+                  backgroundColor: YC[y.yr],
+                  tension: 0,
+                  spanGaps: false,
+                })),
+                { byTerm: true, titles: base.map(x => x.name) }
+              );
+              $('#cn').textContent = `Lines shown: ${yl.map(y => yearLabel(y.yr)).join(', ')}. A year level without graded semesters has no line (see Records by year level). Click a legend item to show or hide a line.`;
+            } else {
+              noData('c1', r.length ? 'The students in this selection have no graded semesters yet.' : 'No students match this selection.');
+              $('#cn').textContent = '';
+            }
           } else {
             // Group graph: the filtered students only (search, program, year level, TREND and indicator filters),
-            // averaged per semester for Overall, Major and Minor/GENED (termAverages, the same averaging as the Dashboard).
+            // averaged per semester for Overall, Major and Minor (termAverages, the same averaging as the Dashboard).
             const ta = termAverages(r.map(a => a.s)),
               val = k => ta.map(x => (x[k] == null ? null : r2(x[k]))),
               cd = { labels: ta.map(x => x.short), titles: ta.map(x => x.name), actual: val('avg'), major: val('major'), minor: val('minor'), estimate: null };
             const withGrades = r.filter(a => a.terms).length,
               tl = ft.length ? ft.map(trendText).join(', ') : 'all trends';
             $('#ct').textContent = 'Academic performance trend: filtered students';
-            $('#cst').textContent = `Average Overall, Major and Minor/GENED GWA per semester · ${withGrades} student${withGrades == 1 ? '' : 's'} with grades (${tl}) · lower is better`;
+            $('#cst').textContent = `Average Overall, Major and Minor GWA per semester · ${withGrades} student${withGrades == 1 ? '' : 's'} with grades (${tl}) · lower is better`;
             if (cd.actual.some(x => x != null)) {
               gwaLine('c1', cd.labels, trioDatasets(cd), { values: true, byTerm: true, titles: cd.titles, counts: ta.map(x => x.n) });
               $('#cn').textContent = 'Each point is the average of the semester GWAs of the filtered students with grades in that semester. Choose a student above to see one student. Click a legend item to show or hide a line.';
@@ -1990,7 +2083,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                     '',
                   ],
                   r.map(a => [
-                    `<b>${esc(a.s.name)}</b><br><small class=text-muted>${a.s.id}</small>`,
+                    `<b>${esc(a.s.name)}</b><br><small class=text-muted>${esc(a.s.num)}</small>`,
                     esc(progShort(a.s.prog)),
                     yearLabel(a.s.yr),
                     fx(a.latest && a.latest.gwa),
@@ -2007,7 +2100,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           if (c2) c2.onclick = clear;
         };
         const clear = () => {
-          ['q', 'fd', 'fy', 'fr', 'cs'].forEach(x => ($('#' + x).value = ''));
+          ['q', 'fd', 'fy', 'fr', 'cs', 'cg'].forEach(x => ($('#' + x).value = ''));
           setTrends([]);
           $('#so').value = 'lb';
           draw();
@@ -2018,7 +2111,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             hist = a.series.filter(x => x.gwa != null);
           modal(
             `Academic trend: ${s.name}`,
-            `<div class=row><div class=col-md-6><p class=mb-1><b>${esc(s.name)}</b> (${s.id})<br>${esc(progName(s.prog))} · ${yearLabel(s.yr)}</p></div><div class=col-md-6><p class=mb-1>Trend: ${trendPill(a.trend)} <small class=text-muted>Major ${trendText(a.major.trend)} · Minor ${trendText(a.minor.trend)}</small><br>Support indicator: ${pill(SUPPORT[a.status][0], SUPPORT[a.status][1])}</p></div></div>
+            `<div class=row><div class=col-md-6><p class=mb-1><b>${esc(s.name)}</b> (${esc(s.num)})<br>${esc(progName(s.prog))} · ${yearLabel(s.yr)}</p></div><div class=col-md-6><p class=mb-1>Trend: ${trendPill(a.trend)} <small class=text-muted>Major ${trendText(a.major.trend)} · Minor ${trendText(a.minor.trend)}</small><br>Support indicator: ${pill(SUPPORT[a.status][0], SUPPORT[a.status][1])}</p></div></div>
   <b>Semester GWAs</b>${
     hist.length
       ? tbl(
@@ -2047,7 +2140,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             $('#c1').scrollIntoView({ behavior: 'smooth', block: 'center' });
           };
         };
-        ['q', 'fd', 'fy', 'fr', 'so', 'cs'].forEach(x => ($('#' + x).oninput = draw));
+        ['q', 'fd', 'fy', 'fr', 'so', 'cs', 'cg'].forEach(x => ($('#' + x).oninput = draw));
         $$('input[name=ftc]').forEach(c => (c.onchange = draw));
         $('#ftall').onclick = () => {
           setTrends([]);
@@ -2294,14 +2387,14 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       latin: {
         title: 'Latin Honors Screening (preliminary)',
         screen: true,
-        cols: ['Student ID', 'Name', 'Program', 'GWA', 'Possible category', 'Lowest grade', 'Result', 'Reason'],
+        cols: ['Student number', 'Name', 'Program', 'GWA', 'Possible category', 'Lowest grade', 'Result', 'Reason'],
         rows: (l, f) =>
           l
             .filter(s => s.yr == HONORS_RULES.screenYear)
             .map(evaluateHonors)
             .filter(e => !f || e.key == f)
             .map(e => [
-              e.s.id,
+              e.s.num,
               e.s.name,
               progShort(e.s.prog),
               fx(e.gwa),
@@ -2315,14 +2408,14 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
         title: "Dean's List Screening (preliminary)",
         screen: true,
         term: true,
-        cols: ['Student ID', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason'],
+        cols: ['Student number', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason'],
         rows: (l, f, t) =>
           l
             .filter(s => DEANS_RULES.years.includes(+s.yr))
             .map(s => evaluateDeansList(s, t))
             .filter(e => e.key != 'scope' && (!f || e.key == f))
             .map(e => [
-              e.s.id,
+              e.s.num,
               e.s.name,
               progShort(e.s.prog),
               yearLabel(e.s.yr),
@@ -2336,7 +2429,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
         title: "President's Award Screening (preliminary)",
         screen: true,
         cols: [
-          'Student ID',
+          'Student number',
           'Name',
           'Program',
           'Lowest grade',
@@ -2350,12 +2443,12 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             .filter(s => s.yr == PRES_RULES.screenYear)
             .map(evaluatePresidents)
             .filter(e => !f || e.key == f)
-            .map(e => [e.s.id, e.s.name, progShort(e.s.prog), fx(e.low), e.terms, e.co.verified, lab(e), e.summary]),
+            .map(e => [e.s.num, e.s.name, progShort(e.s.prog), fx(e.low), e.terms, e.co.verified, lab(e), e.summary]),
       },
       academic: {
         title: 'Student Academic Summary',
         cols: [
-          'Student ID',
+          'Student number',
           'Name',
           'Program',
           'Year level',
@@ -2368,7 +2461,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           l.map(s => {
             const a = analyzeStudent(s);
             return [
-              s.id,
+              s.num,
               s.name,
               progShort(s.prog),
               yearLabel(s.yr),
@@ -2382,7 +2475,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       cocurricular: {
         title: 'Co-Curricular Summary (verified activities)',
         cols: [
-          'Student ID',
+          'Student number',
           'Name',
           'Program',
           'Verified',
@@ -2398,7 +2491,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             const c = coSummary(s.id),
               g = c.groups;
             return [
-              s.id,
+              s.num,
               s.name,
               progShort(s.prog),
               c.verified,
@@ -2413,12 +2506,12 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       },
       activities: {
         title: 'Activity Verification List',
-        cols: ['Activity ID', 'Student ID', 'Student', 'Activity', 'Category', 'Level', 'Academic year', 'Status'],
+        cols: ['Activity ID', 'Student number', 'Student', 'Activity', 'Category', 'Level', 'Academic year', 'Status'],
         rows: l => {
           const ids = new Set(l.map(s => s.id));
           return ACTS.filter(a => ids.has(a.sid))
             .sort((a, b) => a.sid - b.sid || a.aid - b.aid)
-            .map(a => [actId(a), a.sid, studentName(a.sid), actTitle(a), a.cat, a.level, a.year, a.ver]);
+            .map(a => [actId(a), (S.find(x => x.id == a.sid) || {}).num || '', studentName(a.sid), actTitle(a), a.cat, a.level, a.year, a.ver]);
         },
       },
     };
@@ -2568,7 +2661,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       cs = classSummary(ME.id),
       ltRecs = lt ? countedOf(ME.id, lt.id) : [],
       screens = myScreens();
-    // Latest term summary. Major and Minor/GENED GWA are already in the cards above, so this box compares the latest
+    // Latest term summary. Major and Minor GWA are already in the cards above, so this box compares the latest
     // semester with the previous graded semester instead.
     const graded = t.series.filter(x => x.gwa != null),
       prev = graded.length > 1 ? graded[graded.length - 2] : null,
@@ -2581,16 +2674,16 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             ? 'No change'
             : `${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(2)} <small class=text-muted>(${diff > 0 ? 'higher GWA: performance declined' : 'lower GWA: performance improved'})</small>`;
     const latestBox = lt
-      ? `<dl class="kv kv-1 mb-0"><div><dt>Semester</dt><dd>${esc(lt.name)}</dd></div><div><dt>Semester GWA</dt><dd>${fx(curG)}</dd></div><div><dt>Previous semester GWA</dt><dd>${prev ? `${fx(prev.gwa)} <small class=text-muted>${esc(prev.name)}</small>` : '—'}</dd></div><div><dt>Change from previous</dt><dd>${change}</dd></div><div><dt>Subjects counted</dt><dd>${ltRecs.length}</dd></div><div><dt>Units counted</dt><dd>${ltRecs.reduce((m, r) => m + r.units, 0)}</dd></div><div><dt>Academic standing</dt><dd>${esc(ME.st || '—')}</dd></div></dl>`
+      ? `<dl class="kv kv-1 mb-0"><div><dt>Semester</dt><dd>${esc(lt.name)}</dd></div><div><dt>Semester GWA</dt><dd>${fx(curG)}</dd></div><div><dt>Previous semester GWA</dt><dd>${prev ? `${fx(prev.gwa)} <small class=text-muted>${esc(prev.name)}</small>` : '—'}</dd></div><div><dt>Change from previous</dt><dd>${change}</dd></div><div><dt>Subjects counted</dt><dd>${ltRecs.length}</dd></div><div><dt>Units counted</dt><dd>${ltRecs.reduce((m, r) => m + r.units, 0)}</dd></div><div><dt>Academic standing</dt><dd>${standingCell(ME)}</dd></div></dl>`
       : '<p class="small text-muted mb-0">No grades recorded yet.</p>';
-    const classBox = `<div class="row g-2 mt-1"><div class=col-6><div class=stat>Major subjects<b>${cs.majorCount}</b><small>Latest Major GWA: ${cs.major ? fx(cs.major.gwa) : '—'}</small></div></div><div class=col-6><div class=stat>Minor/GENED subjects<b>${cs.minorCount}</b><small>Latest Minor/GENED GWA: ${cs.minor ? fx(cs.minor.gwa) : '—'}</small></div></div></div><a href=s-records.php class="btn btn-o btn-sm mt-3"><i class="bi bi-journal-text"></i> View Academic Records</a>`;
+    const classBox = `<div class="row g-2 mt-1"><div class=col-6><div class=stat>Major subjects<b>${cs.majorCount}</b><small>Latest Major GWA: ${cs.major ? fx(cs.major.gwa) : '—'}</small></div></div><div class=col-6><div class=stat>Minor subjects<b>${cs.minorCount}</b><small>Latest Minor GWA: ${cs.minor ? fx(cs.minor.gwa) : '—'}</small></div></div></div><a href=s-records.php class="btn btn-o btn-sm mt-3"><i class="bi bi-journal-text"></i> View Academic Records</a>`;
     return {
       h: `<section class=term-band aria-label="Your enrolment"><div><h2>Welcome, ${esc(ME.first || ME.name)}</h2><p>${esc(progName(ME.prog))} · ${yearLabel(ME.yr)}, Section ${esc(ME.sec)}</p></div>${lt ? termBadge(lt) : ''}</section>
 <div class="row kpi-ledger">${trioCards(t)}</div>
-<div class="row g-3"><div class=col-lg-8><div class=panel><div class=chart-head><b>Your Overall, Major and Minor/GENED GWA</b><small>Lower is better. Click a legend item to show or hide a line.</small></div><div class=chart-box style="height:260px"><canvas id=c1 role=img aria-label="Your Overall, Major and Minor/GENED GWA"></canvas></div><a href=s-insights.php class="small d-inline-block mt-2">See the trend details and estimate</a></div></div>
-<div class=col-lg-4><div class="panel h-100"><b>Latest term summary</b>${latestBox}</div></div></div>
-<div class="row g-3"><div class=col-lg-5><div class="panel h-100"><b>Major and Minor/GENED Subjects</b><small class="d-block text-muted">Subjects recorded so far</small>${classBox}</div></div>
-<div class=col-lg-7><div class="panel h-100"><b>Screening results</b><small class="d-block text-muted">Preliminary, not official decisions</small><div class=mt-2>${screens.map(x => `<div class=attn><span>${x[0]}<br><small class=text-muted>${x[2]}</small></span>${x[1]}</div>`).join('')}</div><p class="small mb-0 mt-2">Verified activities: <b>${sm.verified}</b>${sm.rejected ? ` · <a href=s-cocurricular.php>${sm.rejected} rejected</a> (you can edit and resubmit)` : ''}${sm.submitted ? ` · ${sm.submitted} awaiting verification` : ''}</p><a href=s-honors.php class="btn btn-o btn-sm mt-3">View details</a></div></div></div>`,
+<div class="row g-3"><div class=col-lg-8><div class=panel><div class=chart-head><b>Your GWA per semester</b><small>Overall, Major and Minor GWA · lower is better · click a legend item to show or hide a line</small></div><div class=chart-box style="height:260px"><canvas id=c1 role=img aria-label="Your Overall, Major and Minor GWA"></canvas></div><a href=s-insights.php class="small d-inline-block mt-2">View trend details and estimate</a></div></div>
+<div class=col-lg-4><div class="panel h-100"><b>Latest semester</b>${latestBox}</div></div></div>
+<div class="row g-3"><div class=col-lg-5><div class="panel h-100"><b>Major and Minor Subjects</b><small class="d-block text-muted">Subjects recorded so far (NSTP is listed as a Minor subject but not counted in any GWA)</small>${classBox}</div></div>
+<div class=col-lg-7><div class="panel h-100"><b>Honors and awards screening</b><small class="d-block text-muted">Preliminary results, not official decisions</small><div class=mt-2>${screens.map(x => `<div class=attn><span>${x[0]}<br><small class=text-muted>${x[2]}</small></span>${x[1]}</div>`).join('')}</div><p class="small mb-0 mt-2">Verified activities: <b>${sm.verified}</b>${sm.rejected ? ` · <a href=s-cocurricular.php>${sm.rejected} rejected</a> (you can edit and resubmit)` : ''}${sm.submitted ? ` · ${sm.submitted} awaiting verification` : ''}</p><a href=s-honors.php class="btn btn-o btn-sm mt-3">View screening details</a></div></div></div>`,
       i() {
         trioChart('c1', { ...t, forecast: null, series: t.series });
       },
@@ -2603,8 +2696,8 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       .join('')
       .toUpperCase();
     return {
-      h: `<div class="row g-3"><div class=col-lg-4><div class="panel profile-card h-100"><span class="avatar avatar-xl">${esc(ini)}</span><h5>${esc(ME.name)}</h5><p>${esc(progShort(ME.prog))} · ${yearLabel(ME.yr)}</p>${pill(esc(ME.status), ME.status == 'Active' ? 'g' : 'o')}</div></div>
-<div class=col-lg-8><div class="panel h-100"><b>Student information</b><dl class=kv><div><dt>Student ID</dt><dd>${ME.id}</dd></div><div><dt>Student number</dt><dd>${esc(ME.num)}</dd></div><div><dt>Last name</dt><dd>${esc(ME.last || '')}</dd></div><div><dt>First name</dt><dd>${esc(ME.first || '')}</dd></div><div><dt>Middle name</dt><dd>${esc(ME.middle || '—')}</dd></div><div><dt>Program</dt><dd>${esc(progName(ME.prog))}</dd></div><div><dt>Year level</dt><dd>${yearLabel(ME.yr)}</dd></div><div><dt>Section</dt><dd>${esc(ME.sec)}</dd></div><div><dt>Academic standing</dt><dd>${esc(ME.st)}</dd></div><div><dt>Status</dt><dd>${esc(ME.status)}</dd></div></dl>
+      h: `<div class="row g-3"><div class=col-lg-4><div class="panel profile-card h-100"><span class="avatar avatar-xl">${esc(ini)}</span><h5>${esc(ME.name)}</h5><p>${esc(progShort(ME.prog))} · ${yearLabel(ME.yr)}</p><small class=text-muted>Student number ${esc(ME.num)}</small></div></div>
+<div class=col-lg-8><div class="panel h-100"><b>Student information</b><dl class=kv><div><dt>Student number</dt><dd>${esc(ME.num)}</dd></div><div><dt>${ID_LABEL}</dt><dd>${ME.id}</dd></div><div><dt>Last name</dt><dd>${esc(ME.last || '')}</dd></div><div><dt>First name</dt><dd>${esc(ME.first || '')}</dd></div><div><dt>Middle name</dt><dd>${esc(ME.middle || '—')}</dd></div><div><dt>Program</dt><dd>${esc(progName(ME.prog))}</dd></div><div><dt>Year level</dt><dd>${yearLabel(ME.yr)}</dd></div><div><dt>Section</dt><dd>${esc(ME.sec)}</dd></div><div><dt>Academic standing</dt><dd>${standingCell(ME)}</dd></div><div><dt>Academic status</dt><dd>${acadCell(ME)}</dd></div><div><dt>Account status</dt><dd>${acctPill(ME)}</dd></div></dl>
 <small class=text-muted>Your profile is maintained by the administrator. Please report any incorrect detail to the administrator.</small></div></div></div>`,
     };
   },
@@ -2639,7 +2732,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                 ? termStats(rs) +
                   gradeTable(rs, 'Not counted') +
                   clsLegend() +
-                  `<small class=text-muted>GWA = total of (units × grade) ÷ total units; Major and Minor/GENED GWA use only those subjects. NSTP is not counted.<br>${CLS_NOTE}</small>`
+                  `<small class=text-muted>GWA = total of (units × grade) ÷ total units; Major and Minor GWA use only those subjects. NSTP is not counted.<br>${CLS_NOTE}</small>`
                 : empty('journal', 'No subjects recorded for this term.');
         };
         $('#ft').onchange = draw;
@@ -2781,7 +2874,7 @@ function awardDetail(e) {
         : '';
   modal(
     `${AWARD_TITLE[e.award]}: ${s.name}`,
-    `<div class=row><div class=col-md-6><p class=mb-2><b>${esc(s.name)}</b> (${s.id})<br>${esc(progName(s.prog))}<br>${yearLabel(s.yr)}, Section ${esc(s.sec)}</p></div><div class=col-md-6><p class=mb-1>${ePill(e)}</p><p class=mb-2>${facts}</p></div></div>
+    `<div class=row><div class=col-md-6><p class=mb-2><b>${esc(s.name)}</b> (${esc(s.num)})<br>${esc(progName(s.prog))}<br>${yearLabel(s.yr)}, Section ${esc(s.sec)}</p></div><div class=col-md-6><p class=mb-1>${ePill(e)}</p><p class=mb-2>${facts}</p></div></div>
  <p class=mb-2>${esc(e.summary)}</p>${e.key == 'scope' ? '' : `<b>Requirements</b>${checklist(e)}${reasons(e)}`}${recTable ? `<div class=mt-3><b>${e.award == 'deans' ? 'Subjects this semester' : 'Grades by term'}</b>${recTable}</div>` : ''}
  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3"><small class=text-muted>Preliminary screening, not an official decision.</small><a class="btn btn-o btn-sm" href="academic-records.php?id=${s.id}">Academic records</a></div>`
   );
@@ -2855,7 +2948,7 @@ function activityForm(a, presetSid, done) {
   modal(
     resubmit ? 'Correct and resubmit activity' : e ? 'Edit activity' : self ? 'Submit an activity' : 'Add activity',
     `<form id=af novalidate><div id=fe></div><div class="row g-3">
- ${self ? '' : `<div class=col-md-6><label class=form-label for=a_sid>Student</label><select id=a_sid class=form-select>${S.map(s => `<option value=${s.id} ${s.id == a.sid ? 'selected' : ''}>${esc(s.name)} (${s.id})</option>`).join('')}</select></div>`}
+ ${self ? '' : `<div class=col-md-6><label class=form-label for=a_sid>Student</label><select id=a_sid class=form-select>${S.map(s => `<option value=${s.id} ${s.id == a.sid ? 'selected' : ''}>${esc(s.name)} (${esc(s.num)})</option>`).join('')}</select></div>`}
  <div class=col-md-6>${fld('title', 'Activity title', a.title, 'maxlength=80 required')}</div><div class=col-md-6><label class=form-label for=a_cat>Category</label>${sel('cat', CATS, a.cat)}</div>
  <div class=col-md-6>${fld('org', 'Organization or event', a.org, 'maxlength=60')}</div><div class=col-md-6>${fld('role', 'Position or role', a.role, 'maxlength=40 placeholder="e.g. Member, President, Participant"')}</div>
  <div class=col-md-6><label class=form-label for=a_level>Participation level</label>${sel('level', LEVELS, a.level)}</div><div class=col-md-6>${fld('year', 'Academic year', a.year, 'placeholder="2025-2026" list=ayl required')}<datalist id=ayl>${years.map(y => `<option value=${y}>`).join('')}</datalist></div>
@@ -2928,7 +3021,7 @@ const profileCard = s =>
       .map(x => x[0])
       .join('')
       .toUpperCase()
-  )}</span><h5 class="mt-3 mb-0">${esc(s.name)}</h5><p class="small text-muted mb-0">${esc(progShort(s.prog))} · ${yearLabel(s.yr)}, Section ${esc(s.sec)}<br>Student ID ${s.id}</p></div>`;
+  )}</span><h5 class="mt-3 mb-0">${esc(s.name)}</h5><p class="small text-muted mb-0">${esc(progShort(s.prog))} · ${yearLabel(s.yr)}, Section ${esc(s.sec)}<br>Student number ${esc(s.num)}</p></div>`;
 const coFacts = (s, sm) =>
   `<dl class="kv kv-1 mt-3 mb-0"><div><dt>Verified activities</dt><dd>${sm.verified} of ${sm.total}</dd></div><div><dt>Highest verified level</dt><dd>${esc(sm.highest || '—')}</dd></div><div><dt>Latest GWA</dt><dd>${fx(curGWA(s))}</dd></div></dl>`;
 

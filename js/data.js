@@ -266,7 +266,10 @@ const STATUS = {
 const statusOf = e => (e.award != 'latin' && e.key == 'candidate' ? ['Meets recorded criteria', 'g'] : STATUS[e.key]);
 // Result of one requirement in a checklist.
 const CHK = { passed: ['Met', 'g'], notmet: ['Not met', 'r'], pending: ['Pending verification', 'y'] };
-const check = (name, status, note = '') => ({ name, status, note });
+// basis 'auto'   = evaluated automatically from the recorded grades (a verified Student Handbook rule);
+// basis 'manual' = cannot be shown by the records; an office must verify it (always "Pending verification").
+const check = (name, status, note = '', basis = 'auto') => ({ name, status, note, basis });
+const manual = (name, note = '') => check(name, 'pending', note, 'manual');
 const two = n => (n == null ? '—' : Number(n).toFixed(2));
 
 // Terms WITHOUT records between a student's first and latest term with records.
@@ -342,7 +345,7 @@ function evaluateHonors(s) {
     reasons: [],
     summary: '',
   };
-  const pending = HONORS_RULES.pending.map(n => check(n, 'pending'));
+  const pending = HONORS_RULES.pending.map(n => manual(n));
 
   // Step 1: scope - only graduating (4th-year) students are screened.
   if (s.yr != HONORS_RULES.screenYear) {
@@ -490,12 +493,12 @@ function evaluateDeansList(s, tid) {
       o.above.length ? 'pending' : 'passed',
       o.above.length ? 'Confirm major subjects' : ''
     ),
-    check('No Incomplete (INC) grades', 'pending'),
-    check("Required GPA for the Dean's List", 'pending', 'Not stated in the Student Handbook'),
-    check('Full academic load for the semester', 'pending'),
-    check('One-year residency; full-time student', 'pending'),
-    check('No derogatory record (Guidance Office)', 'pending'),
-    check('Recommendation letter and Certificate of Good Moral Character', 'pending'),
+    manual('No Incomplete (INC) grades', 'INC grades are not recorded in AEI'),
+    manual("Required GPA for the Dean's List", 'Not stated in the Student Handbook'),
+    manual('Full academic load for the semester', 'Official full load not confirmed'),
+    manual('One-year residency; full-time student'),
+    manual('No derogatory record (Guidance Office)'),
+    manual('Recommendation letter and Certificate of Good Moral Character'),
   ];
   o.key = o.above.length ? 'review' : 'candidate';
   o.summary = o.above.length
@@ -533,20 +536,19 @@ function evaluatePresidents(s) {
     reasons: [],
     summary: '',
   };
+  // 18-unit load (Student Handbook): automatic, but only ever "Met" (every recorded semester has 18+ academic units
+  // and no semester is missing) or "Pending". Never "Not met": a missing subject record would lower a semester's units.
+  const loadOk = lowestLoad != null && lowestLoad >= PRES_RULES.minUnits && !gaps.length;
+  const load = check(
+    'At least 18 academic units every semester',
+    loadOk ? 'passed' : 'pending',
+    lowestLoad == null ? '' : `Lowest recorded load: ${lowestLoad} units${loadOk ? '' : '; verify with the Registrar'}`
+  );
   const pending = [
-    check('Four-year residency', 'pending', `${terms.length} semester${terms.length == 1 ? '' : 's'} recorded`),
-    check(
-      'At least 18 academic units every semester',
-      'pending',
-      lowestLoad == null ? '' : `Lowest recorded load: ${lowestLoad} units`
-    ),
-    check(
-      'Co-curricular performance (30%)',
-      'pending',
-      `${co.verified} verified activit${co.verified == 1 ? 'y' : 'ies'}`
-    ),
-    check('Verbal communication (10%) and personality projection (10%)', 'pending'),
-    check('Good moral character and final interview by the University President', 'pending'),
+    manual('Four-year residency', `${terms.length} semester${terms.length == 1 ? '' : 's'} recorded`),
+    manual('Co-curricular performance (30%)', `${co.verified} verified activit${co.verified == 1 ? 'y' : 'ies'}`),
+    manual('Verbal communication (10%) and personality projection (10%)'),
+    manual('Good moral character and final interview by the University President'),
   ];
   if (s.yr != PRES_RULES.screenYear) {
     o.key = 'scope';
@@ -556,7 +558,7 @@ function evaluatePresidents(s) {
   }
   if (!recs.length) {
     o.summary = 'No academic records yet.';
-    o.checks = [check('No grade lower than 2.00 in any subject', 'pending'), ...pending];
+    o.checks = [check('No grade lower than 2.00 in any subject', 'pending'), load, ...pending];
     return o;
   }
   o.lowRec = lowestGradeRecord(recs);
@@ -578,6 +580,7 @@ function evaluatePresidents(s) {
       gradeFails ? 'notmet' : gaps.length ? 'pending' : 'passed',
       'Recorded semesters only'
     ),
+    load,
     ...pending,
   ];
   o.key = gradeFails ? 'notmet' : gaps.length ? 'review' : 'candidate';
@@ -735,24 +738,24 @@ function classSummary(sid) {
   };
 }
 
-// Recommended Academic Focus: which subject category may need attention, from the Major and Minor/GENED trends
+// Recommended Academic Focus: which subject category may need attention, from the Major and Minor trends
 // (categoryTrend above; the same straight-line rule as the overall trend; lower GWA = better).
 // It is a suggestion for monitoring, not a diagnosis. Without enough semesters in BOTH categories there is
 // no category-specific recommendation.
 const FOCUS = {
-  insufficient: ['Insufficient Data', 'Not enough graded semesters in Major and Minor/GENED subjects for a reliable category-specific recommendation.'],
-  both: ['Major and Minor/GENED', 'Student may need academic support in both Major and Minor/GENED subjects due to declining performance in both categories.'],
+  insufficient: ['Insufficient Data', 'Not enough graded semesters in Major and Minor subjects for a reliable category-specific recommendation.'],
+  both: ['Major and Minor Subjects', 'Student may need academic support in both Major and Minor subjects due to declining performance in both categories.'],
   major: ['Major Subjects', 'Student should prioritize Major subjects because the program-related performance trend is declining.'],
-  minor: ['Minor/GENED Subjects', 'Student should primarily focus on improving Minor/GENED subjects because the General Education performance trend is declining.'],
+  minor: ['Minor Subjects', 'Student should primarily focus on improving Minor subjects because the Minor subject performance trend is declining.'],
   improving: ['Maintain Performance', 'Maintain current academic practices and continue monitoring performance.'],
   stable: ['Maintain Performance', 'Maintain consistent academic performance and continue monitoring.'],
-  overall: ['Monitor Overall GWA', 'The overall GWA trend is declining, but neither the Major nor the Minor/GENED trend is declining on its own. Continue monitoring; no single subject category stands out.'],
+  overall: ['Monitor Overall GWA', 'The overall GWA trend is declining, but neither the Major nor the Minor trend is declining on its own. Continue monitoring; no single subject category stands out.'],
 };
 function academicFocus(a) {
   const mj = a.major.trend, mn = a.minor.trend;
   const pick = key => ({ key, focus: FOCUS[key][0], text: FOCUS[key][1] });
   if (mj == 'Insufficient Data' || mn == 'Insufficient Data') {
-    const which = mj == 'Insufficient Data' && mn == 'Insufficient Data' ? 'Major and Minor/GENED' : mj == 'Insufficient Data' ? 'Major' : 'Minor/GENED';
+    const which = mj == 'Insufficient Data' && mn == 'Insufficient Data' ? 'Major and Minor' : mj == 'Insufficient Data' ? 'Major' : 'Minor';
     return { ...pick('insufficient'), text: `Not enough graded semesters in ${which} subjects (at least ${ANALYTICS.minTerms} are needed) for a reliable category-specific recommendation.` };
   }
   if (mj == 'Declining' && mn == 'Declining') return pick('both');
@@ -920,7 +923,7 @@ function coSummary(sid) {
 // 10. DASHBOARD FIGURES - counts and averages of the results above (no extra rules).
 //     Every figure comes from students, subject_records and activities (see documentation/SYSTEM_GUIDE.md).
 // =====================================================================================
-// Average per semester of a group of students' semester GWAs: Overall, Major and Minor/GENED. Each average is taken
+// Average per semester of a group of students' semester GWAs: Overall, Major and Minor. Each average is taken
 // only over the students who have such subjects in that semester (n = number of students with a semester GWA).
 // Used by the Dashboard chart "Average GWA per semester" and the Predictive Analytics group graph.
 function termAverages(list) {
@@ -932,6 +935,31 @@ function termAverages(list) {
     const gMinor = list.map(s => classGWA(recsOf(s), 'Minor')).filter(x => x != null);
     return { short: t.short, name: t.name, n: g.length, avg: avg(g), major: avg(gMajor), minor: avg(gMinor) };
   });
+}
+
+// Predictive analytics by YEAR LEVEL (1st to 4th year). Every year level is always listed, even one without
+// students or grades, so the screen shows WHY a year level has no trend (e.g. fewer than ANALYTICS.minTerms graded
+// semesters) instead of leaving it out. Nothing is estimated for missing semesters.
+const YEAR_LEVELS = [1, 2, 3, 4];
+function yearLevelCoverage(analyses) {
+  return YEAR_LEVELS.map(y => {
+    const L = analyses.filter(a => +a.s.yr == y),
+      graded = L.filter(a => a.terms > 0),
+      n = graded.map(a => a.terms);
+    return {
+      yr: y,
+      students: L.length,
+      withGrades: graded.length,
+      withTrend: L.filter(a => a.trend != 'Insufficient Data').length,
+      minTerms: n.length ? Math.min(...n) : null,
+      maxTerms: n.length ? Math.max(...n) : null,
+    };
+  });
+}
+// Average semester GWAs per year level (termAverages of each year level's students). Year levels without any
+// graded semester are left out of the chart (they are still listed by yearLevelCoverage).
+function yearLevelAverages(list) {
+  return YEAR_LEVELS.map(y => ({ yr: y, terms: termAverages(list.filter(s => +s.yr == y)) })).filter(x => x.terms.some(t => t.n));
 }
 
 function executiveStats(list) {
@@ -1003,7 +1031,7 @@ function actionItems(st) {
   return [
     {
       n: st.co.submitted,
-      text: pl(st.co.submitted, 'activity is waiting for verification', 'activities are waiting for verification'),
+      text: pl(st.co.submitted, 'co-curricular activity to verify', 'co-curricular activities to verify'),
       href: 'cocurricular.php?status=Submitted',
       go: 'Review',
     },
@@ -1011,23 +1039,23 @@ function actionItems(st) {
       n: st.honors.review,
       text: pl(st.honors.review, 'Latin Honors case needs review', 'Latin Honors cases need review'),
       href: 'honors.php',
-      go: 'Open',
+      go: 'View',
     },
     {
       n: st.autoProbation,
       text: pl(
         st.autoProbation,
-        'student meets the probation criterion (two 5.00 grades)',
-        'students meet the probation criterion (two 5.00 grades)'
+        'student for probation review (two 5.00 grades in the latest semester)',
+        'students for probation review (two 5.00 grades in the latest semester)'
       ),
-      href: 'analytics.php',
-      go: 'Open',
+      href: 'profile.php',
+      go: 'View',
     },
     {
       n: st.support,
       text: pl(st.support, 'student may need academic support', 'students may need academic support'),
       href: 'analytics.php',
-      go: 'Open',
+      go: 'View',
     },
   ].filter(x => x.n > 0);
 }
@@ -1044,3 +1072,41 @@ function probationCheck(sid) {
   const fails = countedOf(sid, latest.id).filter(r => +r.grade >= STANDING_RULE.failGrade).length;
   return { met: fails >= STANDING_RULE.failCount, count: fails, term: latest.name };
 }
+
+// =====================================================================================
+// 12. ACADEMIC STANDING - EVALUATED FROM THE RECORDS (never typed in during a profile import)
+//     Only officially documented criteria are applied automatically:
+//       * Probation criterion (Student Handbook, "Retention Policies"): two final grades of 5.00 in one semester.
+//         Placement on probation is "upon the recommendation of the Dean", so the result is "For Probation Review",
+//         not "Probation".
+//     "Good Standing" has NO verified PLMun criterion in the available documents, so it is NEVER assigned
+//     automatically: a student without the probation criterion stays "Pending Verification".
+//     No counted grades at all -> "Insufficient Records" (nothing can be evaluated).
+//     `recorded` = the standing an administrator recorded after confirmation (students.standing), shown beside the
+//     evaluation, never mixed into it. Nothing here changes the database.
+// =====================================================================================
+const STANDING_EVAL = {
+  insufficient: ['Insufficient Records', 'p'],
+  review: ['For Probation Review', 'y'],
+  pending: ['Pending Verification', 'o'],
+};
+const STANDING_RECORDED = ['Good Standing', 'Probation'];
+function standingOf(s) {
+  const pc = probationCheck(s.id);
+  const key = !latestTermOf(s.id) ? 'insufficient' : pc.met ? 'review' : 'pending';
+  const note = {
+    insufficient: 'No counted grades are recorded yet, so the academic standing cannot be evaluated.',
+    review: `${pc.count} grades of 5.00 in ${pc.term}: this meets the probation criterion in the Student Handbook. Placement on probation is upon the Dean's recommendation.`,
+    pending: 'The probation criterion is not met in the latest semester. Good Standing is not assigned automatically because its official criteria are not yet confirmed by PLMun.',
+  }[key];
+  const recorded = STANDING_RECORDED.includes(s.st) ? s.st : null;
+  return { key, label: STANDING_EVAL[key][0], color: STANDING_EVAL[key][1], note, recorded, term: pc.term };
+}
+
+// =====================================================================================
+// 13. ACADEMIC STATUS (enrollment classification) - separate from the ACCOUNT status (Active / Inactive).
+//     Stored as typed by the administrator (students.academic_status); never calculated.
+//     The official definitions of these values are PENDING PLMun Registrar confirmation.
+// =====================================================================================
+const ACADEMIC_STATUSES = ['Regular', 'Irregular', 'UW', 'AW'];
+const acadStatusText = s => (s && s.acad) || 'Not recorded';

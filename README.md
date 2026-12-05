@@ -18,6 +18,7 @@ A PHP and MySQL web system for student academic records, honors screening, perfo
    3. `database\migrations\2026_11_defense_update.sql`
    4. `database\migrations\2026_11_nstp_zero_units.sql`
    5. `database\migrations\2026_11_subject_title_120.sql`
+   6. `database\migrations\2026_12_academic_status.sql` (optional: adds the Academic Status field; the system works without it)
 4. Create the first administrator:
    ```
    cd C:\xampp\htdocs\plmun-ui
@@ -33,7 +34,21 @@ A PHP and MySQL web system for student academic records, honors screening, perfo
 - Never import these files on an online database.
 
 ## Online hosting
-Use `config\config.online.example.php` as the template for `config\config.php` on the server.
+Use `config\config.online.example.php` (MySQL hosting) or `config\config.supabase.example.php` (Supabase / PostgreSQL) as the template for `config\config.php` on the server.
+
+### Supabase (PostgreSQL) database updates
+PostgreSQL versions of database updates are in `database\migrations\postgresql\`. Run them in the Supabase **SQL Editor** after a backup, and only after the project owner approves:
+- `2026_12_academic_status.pgsql.sql`: adds the optional `students.academic_status` column (nothing else is changed).
+
+`database\diagnostics\predictive_coverage_check.sql` is a read-only check (SELECT only) that shows which year levels and semesters have academic records. Use it when a year level shows no trend in Predictive Analytics.
+
+## Terms used on the screens
+- **Student number**: the official PLMun student number; also the student's sign-in username.
+- **Student ID (system)**: the internal database number that links a student's records.
+- **Account status**: Active or Inactive (the student's AEI record). Sign-in access is managed in Settings › User accounts.
+- **Academic status**: enrollment classification (Regular, Irregular, UW, AW). Official definitions are pending PLMun confirmation.
+- **Academic standing**: evaluated from the grades. *For Probation Review* when the Student Handbook probation criterion is met (two 5.00 grades in the latest semester; probation is placed upon the Dean's recommendation), *Insufficient Records* when no grades exist, otherwise *Pending Verification*. Good Standing is never assigned automatically. A standing confirmed by the Registrar or the Dean can be recorded in Edit Student.
+- **Minor subjects**: General Education and other non-major subjects (temporary rule in `js/data.js`, pending Registrar confirmation).
 
 ## Folders
 | Folder | Contents |

@@ -44,7 +44,14 @@ const M1_SUBJECT_TYPES = ['Academic', 'NSTP'];
  *  recommendation of the Dean"). Same default as the students.standing column. */
 const M1_STANDINGS = ['Pending Verification', 'Good Standing', 'Probation'];
 const M1_STANDING_DEFAULT = 'Pending Verification';
+/** Account status of the student's AEI record (students.status). Separate from the academic status below and from the
+ *  sign-in account (users.is_active, managed in Settings > User accounts). */
 const M1_STATUSES  = ['Active', 'Inactive'];
+/** Academic status = enrollment classification (students.academic_status, added by
+ *  database/migrations/2026_12_academic_status.sql). NULL / empty = "Not recorded".
+ *  OFFICIAL DEFINITIONS PENDING PLMun CONFIRMATION: the system stores these labels only and never derives them from
+ *  grades. "UW" and "AW" are kept as the abbreviations given by the group; their meaning must be confirmed by the Registrar. */
+const M1_ACADEMIC_STATUSES = ['Regular', 'Irregular', 'UW', 'AW'];
 const M1_REMARKS   = ['Passed', 'Failed'];
 const M1_MAX_IMPORT_ROWS = 500;
 
@@ -70,6 +77,24 @@ function m1_has_column(string $column): bool
         catch (PDOException $e) { $has[$column] = false; }
     }
     return $has[$column];
+}
+
+/** True when the students table has the given optional column (e.g. academic_status). Checked once per request.
+ *  Call it BEFORE a transaction starts: on PostgreSQL a failed query would abort the open transaction. */
+function m1_students_has_column(string $column): bool
+{
+    static $has = [];
+    if (!isset($has[$column])) {
+        try { db()->query('SELECT ' . preg_replace('/[^a-z_]/', '', $column) . ' FROM students LIMIT 0'); $has[$column] = true; }
+        catch (PDOException $e) { $has[$column] = false; }
+    }
+    return $has[$column];
+}
+
+/** Optional students.academic_status column (database/migrations/2026_12_academic_status.sql). */
+function m1_has_academic_status(): bool
+{
+    return m1_students_has_column('academic_status');
 }
 
 /** Optional is_test column: a test record is shown but never counted. */
@@ -184,13 +209,13 @@ function m1_display_name(string $last, string $first, ?string $middle): string
 function m1_students(?int $onlyId = null): array
 {
     $sql = 'SELECT student_id, user_id, student_number, last_name, first_name, middle_name, program, year_level, section,
-                   standing, status
+                   standing, status, ' . (m1_has_academic_status() ? 'academic_status' : 'NULL AS academic_status') . '
               FROM students' . ($onlyId !== null ? ' WHERE student_id = ?' : '') . ' ORDER BY student_id';
     $st = db()->prepare($sql);
     $st->execute($onlyId !== null ? [$onlyId] : []);
     return array_map(fn($s) => [
-        'id'         => (int)$s['student_id'],
-        'num'        => $s['student_number'],
+        'id'         => (int)$s['student_id'],       // internal database Student ID (links records; not shown as the PLMun number)
+        'num'        => $s['student_number'],         // official PLMun Student Number (also the sign-in username)
         'last'       => $s['last_name'],
         'first'      => $s['first_name'],
         'middle'     => $s['middle_name'],
@@ -198,8 +223,9 @@ function m1_students(?int $onlyId = null): array
         'prog'       => m1_program_code($s['program']),
         'yr'         => (int)$s['year_level'],
         'sec'        => (string)$s['section'],
-        'st'         => $s['standing'],
-        'status'     => $s['status'],
+        'st'         => $s['standing'],               // standing RECORDED by the administrator (the screens also evaluate it from grades)
+        'status'     => $s['status'],                 // account status: Active / Inactive
+        'acad'       => ($s['academic_status'] ?? '') !== '' ? $s['academic_status'] : null,   // academic status; null = not recorded
         'hasAccount' => $s['user_id'] !== null,
     ], $st->fetchAll());
 }
@@ -307,9 +333,10 @@ function m1_validate_student(array $in): array
         'section'        => strtoupper($g('section')),
         'standing'       => $g('standing') === '' ? M1_STANDING_DEFAULT : $g('standing'),
         'status'         => $g('status') === '' ? 'Active' : $g('status'),
+        'academic_status' => $g('academic_status'),
     ];
     // Accept values in any letter case ("bsit", "probation") and store the official spelling.
-    foreach ([['program', M1_PROGRAMS], ['standing', M1_STANDINGS], ['status', M1_STATUSES]] as [$k, $list]) {
+    foreach ([['program', M1_PROGRAMS], ['standing', M1_STANDINGS], ['status', M1_STATUSES], ['academic_status', M1_ACADEMIC_STATUSES]] as [$k, $list]) {
         foreach ($list as $opt) {
             if (strcasecmp($opt, $v[$k]) === 0) { $v[$k] = $opt; }
         }
@@ -321,7 +348,7 @@ function m1_validate_student(array $in): array
         if (strcasecmp($name, $v['program']) === 0) { $v['program'] = $code; }
     }
     $e = [];
-    if (!preg_match('/^[1-9]\d{0,8}$/', $v['student_id']))                 $e['student_id'] = 'Student ID must be a positive whole number (up to 9 digits).';
+    if (!preg_match('/^[1-9]\d{0,8}$/', $v['student_id']))                 $e['student_id'] = 'Student ID (system) must be a positive whole number (up to 9 digits).';
     if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9-]{3,19}$/', $v['student_number'])) $e['student_number'] = 'Student number must be 4-20 letters, numbers or dashes.';
     if (!preg_match(M1_NAME_RE, $v['last_name']))                          $e['last_name'] = 'Last name is required (letters, spaces, dot, apostrophe or dash; up to 60).';
     if (!preg_match(M1_NAME_RE, $v['first_name']))                         $e['first_name'] = 'First name is required (letters, spaces, dot, apostrophe or dash; up to 60).';
@@ -330,13 +357,16 @@ function m1_validate_student(array $in): array
     if (!preg_match('/^[1-4]$/', $v['year_level']))                        $e['year_level'] = 'Year level must be 1-4.';
     if (!preg_match('/^[A-Z0-9]{1,3}$/', $v['section']))                   $e['section'] = 'Section must be 1-3 letters/numbers.';
     if (!in_array($v['standing'], M1_STANDINGS, true))                     $e['standing'] = 'Standing must be Pending Verification, Good Standing or Probation.';
-    if (!in_array($v['status'], M1_STATUSES, true))                        $e['status'] = 'Status must be Active or Inactive.';
+    if (!in_array($v['status'], M1_STATUSES, true))                        $e['status'] = 'Account status must be Active or Inactive.';
+    if ($v['academic_status'] !== '' && !in_array($v['academic_status'], M1_ACADEMIC_STATUSES, true))
+        $e['academic_status'] = 'Academic status must be empty (not recorded) or one of: ' . implode(', ', M1_ACADEMIC_STATUSES) . '.';
     if ($e) {
         throw new M1ValidationError($e);
     }
     $v['student_id']  = (int)$v['student_id'];
     $v['year_level']  = (int)$v['year_level'];
     $v['middle_name'] = $v['middle_name'] === '' ? null : $v['middle_name'];
+    $v['academic_status'] = $v['academic_status'] === '' ? null : $v['academic_status'];
     return $v;
 }
 
@@ -412,7 +442,8 @@ function m1_type_sql(): array
 
 function m1_student_row(int $id): ?array
 {
-    $st = db()->prepare('SELECT student_id, user_id, student_number FROM students WHERE student_id = ?');
+    $st = db()->prepare('SELECT student_id, user_id, student_number, standing, status, '
+                       . (m1_has_academic_status() ? 'academic_status' : 'NULL AS academic_status') . ' FROM students WHERE student_id = ?');
     $st->execute([$id]);
     return $st->fetch() ?: null;
 }
@@ -444,21 +475,29 @@ function m1_write_student(array $v, bool $isNew): string
         throw new M1ValidationError(['student_number' => 'That student number is already used as a sign-in username.']);
     }
 
+    // Academic status is written only when the database has the column (migration 2026_12_academic_status.sql).
+    // Without it, a chosen academic status cannot be saved, so say so instead of dropping it silently.
+    $withAcad = m1_has_academic_status();
+    if (!$withAcad && ($v['academic_status'] ?? null) !== null) {
+        throw new M1ValidationError(['academic_status' => 'Academic status needs the database update 2026_12_academic_status.sql. Ask the administrator to apply it.']);
+    }
     if ($isNew) {
         db()->prepare(
             'INSERT INTO students (student_id, user_id, student_number, last_name, first_name, middle_name, program, year_level,
-                                   section, standing, status, prototype_ref, created_at, updated_at)
-             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
-        )->execute([$v['student_id'], $v['student_number'], $v['last_name'], $v['first_name'], $v['middle_name'],
-                    $v['program'], $v['year_level'], $v['section'], $v['standing'], $v['status'], $now, $now]);
+                                   section, standing, status, ' . ($withAcad ? 'academic_status, ' : '') . 'prototype_ref, created_at, updated_at)
+             VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($withAcad ? '?, ' : '') . 'NULL, ?, ?)'
+        )->execute(array_merge([$v['student_id'], $v['student_number'], $v['last_name'], $v['first_name'], $v['middle_name'],
+                    $v['program'], $v['year_level'], $v['section'], $v['standing'], $v['status']],
+                    $withAcad ? [$v['academic_status']] : [], [$now, $now]));
         return 'added';
     }
     db()->prepare(
         'UPDATE students SET student_number = ?, last_name = ?, first_name = ?, middle_name = ?, program = ?, year_level = ?,
-                             section = ?, standing = ?, status = ?, updated_at = ?
+                             section = ?, standing = ?, status = ?, ' . ($withAcad ? 'academic_status = ?, ' : '') . 'updated_at = ?
           WHERE student_id = ?'
-    )->execute([$v['student_number'], $v['last_name'], $v['first_name'], $v['middle_name'], $v['program'],
-                $v['year_level'], $v['section'], $v['standing'], $v['status'], $now, $v['student_id']]);
+    )->execute(array_merge([$v['student_number'], $v['last_name'], $v['first_name'], $v['middle_name'], $v['program'],
+                $v['year_level'], $v['section'], $v['standing'], $v['status']],
+                $withAcad ? [$v['academic_status']] : [], [$now, $v['student_id']]));
     // Keep the linked account's display name in step with the profile.
     if ($existing['user_id'] !== null) {
         db()->prepare('UPDATE users SET full_name = ?, updated_at = ? WHERE user_id = ?')
@@ -471,6 +510,7 @@ function m1_write_student(array $v, bool $isNew): string
 function m1_save_student(array $in, bool $isNew): array
 {
     $v = m1_validate_student($in);
+    m1_has_academic_status();   // optional-column check before the transaction (see m1_students_has_column)
     $pdo = db();
     $pdo->beginTransaction();
     try {
@@ -484,8 +524,12 @@ function m1_save_student(array $in, bool $isNew): array
 }
 
 /**
- * Student CSV import (columns: student_id, name, program, year_level, section [, standing, status],
- * plus student_number; "name" may be replaced by last_name/first_name/middle_name columns).
+ * Student CSV import (columns: student_id, name, program, year_level, section, student_number
+ * [, academic_status, status, standing]; "name" may be replaced by last_name/first_name/middle_name columns).
+ * Basic profile import: academic STANDING is not required. It is evaluated on the screens from the academic records
+ * (js/data.js standingOf). An optional standing column is still accepted for older files.
+ * When an existing student is updated ("Update" ticked), an EMPTY or missing standing / status / academic_status
+ * keeps the value already stored - an import never resets a recorded value to the default.
  * $rows: [['line' => n, 'data' => [...], 'overwrite' => bool], ...]. Rows are re-validated here.
  * Valid new rows are added; existing IDs are updated only when overwrite is ticked; everything else is reported.
  */
@@ -496,12 +540,22 @@ function m1_import_students(array $rows): array
     }
     $results = [];
     $seenId = $seenNum = [];
+    m1_has_academic_status();   // optional-column check before the transaction (see m1_students_has_column)
     $pdo = db();
     $pdo->beginTransaction();
     try {
         foreach ($rows as $k => $row) {
             $line = (int)($row['line'] ?? $k + 2);
             $d = is_array($row['data'] ?? null) ? $row['data'] : [];
+            // Keep stored values that the file leaves empty (existing students only).
+            $old = preg_match('/^[1-9]\d{0,8}$/', trim((string)($d['student_id'] ?? ''))) ? m1_student_row((int)$d['student_id']) : null;
+            if ($old) {
+                foreach (['standing', 'status', 'academic_status'] as $keep) {
+                    if (trim((string)($d[$keep] ?? '')) === '' && ($old[$keep] ?? null) !== null) {
+                        $d[$keep] = $old[$keep];
+                    }
+                }
+            }
             try {
                 if (trim((string)($d['last_name'] ?? '')) === '' && isset($d['name'])) {
                     $p = m1_split_name((string)$d['name']);
@@ -669,9 +723,18 @@ function m1_import_records(array $rows, int $adminId): array
             $line = (int)($row['line'] ?? $k + 2);
             $d = is_array($row['data'] ?? null) ? $row['data'] : [];
             $errs = [];
+            // The student can be given by the internal Student ID (system) or by the official Student Number.
             $sidRaw = trim((string)($d['student_id'] ?? ''));
+            $numRaw = trim((string)($d['student_number'] ?? ''));
             $sid = preg_match('/^[1-9]\d{0,8}$/', $sidRaw) ? (int)$sidRaw : 0;
-            if (!$sid || !m1_student_row($sid)) $errs[] = "Student ID \"$sidRaw\" not found";
+            if ($sidRaw === '' && $numRaw !== '') {
+                $sid = m1_student_id_by_number($numRaw) ?? 0;
+                if (!$sid) $errs[] = "Student number \"$numRaw\" not found";
+            } elseif (!$sid || !m1_student_row($sid)) {
+                $errs[] = "Student ID \"$sidRaw\" not found";
+            } elseif ($numRaw !== '' && m1_student_id_by_number($numRaw) !== $sid) {
+                $errs[] = "Student ID $sid and student number \"$numRaw\" belong to different students";
+            }
             $byYear = trim((string)($d['term'] ?? '')) === '' && (isset($d['academic_year']) || isset($d['semester']));
             $t = $byYear ? m1_term_by_year_and_semester((string)($d['academic_year'] ?? ''), (string)($d['semester'] ?? ''))
                          : m1_term_by_code_or_name((string)($d['term'] ?? ''));
@@ -718,6 +781,15 @@ function m1_import_records(array $rows, int $adminId): array
         throw $ex;
     }
     return $results;
+}
+
+/** Internal Student ID of the student with this official Student Number (letter case ignored), or null. */
+function m1_student_id_by_number(string $number): ?int
+{
+    $st = db()->prepare('SELECT student_id FROM students WHERE LOWER(student_number) = LOWER(?)');
+    $st->execute([trim($number)]);
+    $id = $st->fetchColumn();
+    return $id === false ? null : (int)$id;
 }
 
 /** Count results by type: ['added' => n, 'updated' => n, 'skipped' => n, 'rejected' => n]. */

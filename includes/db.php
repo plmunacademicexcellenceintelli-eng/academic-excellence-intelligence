@@ -10,9 +10,17 @@ function db(): PDO
     }
 
     $c   = cfg('db');
-    $dsn = !empty($c['dsn'])
-        ? (string)$c['dsn']
-        : sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $c['host'], (int)$c['port'], $c['name']);
+    // 1. An explicit 'dsn' in config/config.php always wins (unchanged behaviour).
+    // 2. 'driver' => 'pgsql' (Supabase / PostgreSQL): build a PostgreSQL DSN; sslmode defaults to 'require'.
+    // 3. Otherwise MySQL / MariaDB (XAMPP), as before.
+    if (!empty($c['dsn'])) {
+        $dsn = (string)$c['dsn'];
+    } elseif (strtolower((string)($c['driver'] ?? 'mysql')) === 'pgsql') {
+        $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=%s', $c['host'], (int)($c['port'] ?? 5432) ?: 5432, $c['name'],
+                       preg_replace('/[^a-z-]/', '', strtolower((string)($c['sslmode'] ?? 'require'))) ?: 'require');
+    } else {
+        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $c['host'], (int)$c['port'], $c['name']);
+    }
 
     try {
         $pdo = new PDO($dsn, $c['user'] ?? null, $c['password'] ?? null, [
