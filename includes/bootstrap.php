@@ -7,10 +7,23 @@ declare(strict_types=1);
 
 define('AEI_ROOT', dirname(__DIR__));
 
-// config/config.php holds this installation's settings. Until it exists, the local XAMPP template is used.
+// Settings, in this order (secrets are never stored in Git):
+//   1. config/config.php            - this installation's own file (local XAMPP; excluded from Git by .gitignore)
+//   2. config/config.env.php        - environment variables (Render and other hosts): used when DATABASE_URL or
+//                                     AEI_DB_HOST is set
+//   3. config/config.local.example.php - the local XAMPP template (no password)
+$hasEnvDb = static function (): bool {
+    foreach (['DATABASE_URL', 'AEI_DB_HOST'] as $k) {
+        if ((is_string(getenv($k)) && getenv($k) !== '') || !empty($_ENV[$k]) || !empty($_SERVER[$k])) {
+            return true;
+        }
+    }
+    return false;
+};
 $GLOBALS['AEI_CONFIG'] = require (is_file(AEI_ROOT . '/config/config.php')
     ? AEI_ROOT . '/config/config.php'
-    : AEI_ROOT . '/config/config.local.example.php');
+    : ($hasEnvDb() ? AEI_ROOT . '/config/config.env.php' : AEI_ROOT . '/config/config.local.example.php'));
+unset($hasEnvDb);
 
 date_default_timezone_set($GLOBALS['AEI_CONFIG']['app']['timezone'] ?? 'Asia/Manila');
 

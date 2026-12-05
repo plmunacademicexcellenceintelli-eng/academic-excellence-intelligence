@@ -1,0 +1,11 @@
+# Secrets: never commit real configuration or environment files.
+# The real settings live on each server (config/config.php) or in the host's environment variables (Render).
+config/config.php
+.env
+.env.*
+!.env.example
+*.local.php
+
+# Local tooling
+.DS_Store
+Thumbs.db

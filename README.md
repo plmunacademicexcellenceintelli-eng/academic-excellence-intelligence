@@ -36,6 +36,15 @@ A PHP and MySQL web system for student academic records, honors screening, perfo
 ## Online hosting
 Use `config\config.online.example.php` (MySQL hosting) or `config\config.supabase.example.php` (Supabase / PostgreSQL) as the template for `config\config.php` on the server.
 
+### Render (environment variables, no config file)
+`config/config.php` is excluded from Git (`.gitignore`), so it is **not** deployed from GitHub. On Render the database settings come from environment variables instead:
+1. Render > your service > **Environment** > add the variables listed in `.env.example` with the real values (for example `AEI_DB_HOST`, `AEI_DB_USER`, `AEI_DB_PASSWORD`, or one `DATABASE_URL`). Keep `AEI_DB_DRIVER=pgsql` and `AEI_DB_SSLMODE=require` for Supabase.
+2. Save, then deploy. `config/config.env.php` reads the variables; it contains no secrets.
+3. If the server runs php-fpm, set `clear_env = no` in its pool configuration so PHP can see the variables.
+
+Settings are loaded in this order: `config/config.php` (if the file exists on the server) > environment variables (when `DATABASE_URL` or `AEI_DB_HOST` is set) > `config/config.local.example.php`.
+Never commit real passwords, tokens or `.env` files.
+
 ### Supabase (PostgreSQL) database updates
 PostgreSQL versions of database updates are in `database\migrations\postgresql\`. Run them in the Supabase **SQL Editor** after a backup, and only after the project owner approves:
 - `2026_12_academic_status.pgsql.sql`: adds the optional `students.academic_status` column (nothing else is changed).
