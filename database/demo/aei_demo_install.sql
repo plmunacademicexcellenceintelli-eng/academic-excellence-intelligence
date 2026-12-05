@@ -7,8 +7,8 @@
 --   * Safety: the first statement is CREATE DATABASE `aei_demo` (without IF NOT EXISTS). If aei_demo already
 --     exists, the import stops at line 1 and changes nothing. To reinstall, drop aei_demo first (phpMyAdmin >
 --     aei_demo > Operations > Drop the database) - never drop aei_db.
---   * Data: 62 fictional students: 14 each in BACOM, BSIT and BSBA-OM (sections 5 and 8) and 5 each in BSCS,
---     BSED-PE, BSED-MATH and BSPSY (section 10). 987 + 667 subject records taken from the provided
+--   * Data: 62 fictional students: 13 in BACOM, 15 in BSIT and 14 in BSBA-OM (sections 5 and 8) and 5 each in
+--     BSCS, BSED-PE, BSED-MATH and BSPSY (section 10). 993 + 667 subject records taken from the provided
 --     curriculum documents, 111 + 59 co-curricular activities, 1 demo admin account and 6 + 4 demo student accounts
 --     (see DEMO_ACCOUNTS.md).
 --     Every student number starts with DEMO-. No real PLMun student information is included.
@@ -322,9 +322,9 @@ INSERT INTO users (user_id, role_id, username, password_hash, full_name, email, 
   (6, 2, 'DEMO-23-1303', '$2y$10$zR2b1lVqeo50B6tEm523YO1Zf6gSXKsIDMCctzOR..llYNaHSyRUG', 'Mikaela Buenaventura', NULL, 1, 0, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (7, 2, 'DEMO-23-1306', '$2y$10$68Vs/ltCwpis5CJiZuwYOeLSuL7/kb/9lMPajpqXuR0s/SCOOxah.', 'Lorraine Francisco', NULL, 1, 0, '2026-11-20 08:00:00', '2026-11-20 08:00:00');
 
--- 42 fictional students (14 each for BACOM, BSIT, BSBA-OM). Student numbers start with DEMO- so they are never confused with real records.
+-- 42 fictional students (BACOM 13, BSIT 15, BSBA-OM 14; DEMO-23-1101 Oliver Robles is a BSIT student since Dec 2026). Student numbers start with DEMO- so they are never confused with real records.
 INSERT INTO students (student_id, user_id, student_number, last_name, first_name, middle_name, program, year_level, section, standing, status, prototype_ref, created_at, updated_at) VALUES
-  (5001, 2, 'DEMO-23-1101', 'Robles', 'Oliver', 'A.', 'BACOM', 4, 'A', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (5001, 2, 'DEMO-23-1101', 'Robles', 'Oliver', 'A.', 'BSIT', 4, 'A', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (5002, NULL, 'DEMO-23-1102', 'Abad', 'Ysabel', 'A.', 'BACOM', 4, 'B', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (5003, NULL, 'DEMO-23-1103', 'Villareal', 'Adrian', 'V.', 'BACOM', 4, 'A', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (5004, NULL, 'DEMO-23-1104', 'Domingo', 'Joshua', 'E.', 'BACOM', 4, 'B', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
@@ -367,42 +367,50 @@ INSERT INTO students (student_id, user_id, student_number, last_name, first_name
   (5041, NULL, 'DEMO-25-1313', 'Quiambao', 'Mikaela', 'H.', 'BSBA-OM', 2, 'A', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (5042, NULL, 'DEMO-26-1314', 'Ilagan', 'Erica', 'P.', 'BSBA-OM', 1, 'B', 'Good Standing', 'Active', NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00');
 
--- 987 subject records from the provided curriculum checklists (NSTP has 0 units and is not stored).
+-- 993 subject records from the provided curriculum checklists (NSTP has 0 units and is not stored).
+-- DEMO-23-1101 (Oliver Robles): the 39-subject BSIT layout of the other 4th-year BSIT demo students (record_id 1-33 and
+-- 1655-1660); fictional grades following his earlier grade pattern (database/maintenance/2026_12_demo_oliver_robles_bsit.sql).
 SET @t1 := (SELECT term_id FROM academic_terms WHERE term_code = 'T1'); SET @t2 := (SELECT term_id FROM academic_terms WHERE term_code = 'T2'); SET @t3 := (SELECT term_id FROM academic_terms WHERE term_code = 'T3'); SET @t4 := (SELECT term_id FROM academic_terms WHERE term_code = 'T4'); SET @t5 := (SELECT term_id FROM academic_terms WHERE term_code = 'T5'); SET @t6 := (SELECT term_id FROM academic_terms WHERE term_code = 'T6'); SET @t7 := (SELECT term_id FROM academic_terms WHERE term_code = 'T7');
 INSERT INTO subject_records (record_id, student_id, term_id, subject_code, subject_title, units, grade, remarks, is_test, created_by, updated_by, created_at, updated_at) VALUES
-  (1, 5001, @t1, 'COMM101', 'Introduction To Communication Media', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (2, 5001, @t1, 'GENED01', 'Understanding The Self', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (3, 5001, @t1, 'GENED05', 'Purposive Communication', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (4, 5001, @t1, 'PFIT100', 'Movement Competency Training', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (5, 5001, @t2, 'COMM102', 'Communication Theory', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (6, 5001, @t2, 'GENED04', 'Mathematics In The Modern World', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (7, 5001, @t2, 'PFIT200', 'Exercise-based Fitness Activities', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (8, 5001, @t3, 'COMM104', 'Communication, Culture And Society', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (9, 5001, @t3, 'COMM131', 'Public Information Principles And Practices', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (10, 5001, @t3, 'GENED07', 'Science, Technology And Society', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (11, 5001, @t3, 'GEL1000', 'Interdisciplinary Elective 1', 3, 1.50, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (12, 5001, @t3, 'RIZLW01', 'The Life And Works Of Rizal', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (13, 5001, @t3, 'PFIT400', 'Menu Of Courses', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (14, 5001, @t4, 'COMM105', 'Communication Media Laws And Ethics', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (15, 5001, @t4, 'COMM111', 'Development Communication', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (16, 5001, @t4, 'COMM121', 'Journalism Principles And Practices', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (17, 5001, @t4, 'COMM132', 'Political Economy Of Communication', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (18, 5001, @t4, 'GENED06', 'Art Appreciation', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (19, 5001, @t4, 'GENED02', 'Readings In Philippine History', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (20, 5001, @t4, 'PFIT300', 'Swimming', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (21, 5001, @t5, 'COMM103', 'Communication Research', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (22, 5001, @t5, 'COMM112', 'Risk, Disaster, Humanitarian Communication', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (23, 5001, @t5, 'COMM122', 'Broadcasting Principles And Practices', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (24, 5001, @t5, 'COMSH01', 'SocSci/humanities Elective 1', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (25, 5001, @t5, 'COMSH02', 'SocSci/humanities Elective 2', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (26, 5001, @t5, 'GEL2000', 'Interdisciplinary Elective 2', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (27, 5001, @t6, 'COMM106', 'Communication Planning', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (28, 5001, @t6, 'COMM123', 'Advertising Principles And Practices', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (29, 5001, @t6, 'COMM133', 'Peace Communication', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (30, 5001, @t6, 'COMSH03', 'SocSci/humanities Elective 3', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (31, 5001, @t6, 'COMM198', 'Thesis 1', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (32, 5001, @t6, 'GENED03', 'The Contemporary World', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (33, 5001, @t6, 'GEL3000', 'Interdisciplinary Elective 3', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1, 5001, @t1, 'GENED01', 'Understanding The Self', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (2, 5001, @t1, 'GENED04', 'Mathematics In The Modern World', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (3, 5001, @t1, 'INTCOMP', 'Introduction To Computing', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (4, 5001, @t1, 'FUNPROG', 'Fundamentals Of Programming (lec/lab)', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (5, 5001, @t1, 'PFIT100', 'Movement Competency Training', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (6, 5001, @t2, 'GENED05', 'Purposive Communication', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (7, 5001, @t2, 'IMDPROG', 'Intermediate Programming (lec/lab)', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (8, 5001, @t2, 'WEBTEC1', 'Web Technologies 1 (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (9, 5001, @t2, 'MULTDSN', 'Multimedia Design (lec/lab)', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (10, 5001, @t2, 'PFIT200', 'Exercise-based Fitness Activities', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (11, 5001, @t3, 'RIZLW01', 'The Life And Works Of Rizal', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (12, 5001, @t3, 'GENED07', 'Science, Technology, And Society', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (13, 5001, @t3, 'GEL1000', 'Interdisciplinary Elective 1', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (14, 5001, @t3, 'DSCMATH', 'Discrete Mathematics', 3, 1.50, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (15, 5001, @t3, 'NETCOM1', 'Networking And Communication 1 (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (16, 5001, @t3, 'INFMGMT', 'Information Management (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (17, 5001, @t3, 'DATASTR', 'Data Structures And Algorithms (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (18, 5001, @t3, 'PFIT400', 'Menu Of Courses', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (19, 5001, @t4, 'GENED06', 'Art Appreciation', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (20, 5001, @t4, 'GENED02', 'Readings In Philippine History', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (21, 5001, @t4, 'OBJPROG', 'Object - Oriented Programming (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (22, 5001, @t4, 'NETCOM2', 'Networking And Communication 2 (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (23, 5001, @t4, 'EVTPROG', 'Event-driven Programming (lec/lab)', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (24, 5001, @t4, 'SOCPROF', 'Social And Professional Issues', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (25, 5001, @t4, 'ADVDBMS', 'Advance Database System (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (26, 5001, @t4, 'PFIT300', 'Swimming', 2, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (27, 5001, @t5, 'SYSINTG', 'System Integration & Architecture 1 (lec/lab)', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (28, 5001, @t5, 'GEL2000', 'Interdisciplinary Elective 2', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (29, 5001, @t5, 'ITELEC1', 'It Professional Elective 1 (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (30, 5001, @t5, 'INTPROG', 'Integrative Programming & Technologies 1 (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (31, 5001, @t5, 'HUMCOMP', 'Human Computer Interaction (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (32, 5001, @t5, 'QUANMET', 'Quantitative Method', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (33, 5001, @t6, 'ITELEC2', 'It Professional Elective 2 (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1655, 5001, @t6, 'APPDEVT', 'Application Development And Emerging Technology (lec/lab)', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1656, 5001, @t6, 'PROJMIT', 'Project Management In It', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1657, 5001, @t6, 'ITELEC3', 'It Professional Elective 3 (lec/lab)', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1658, 5001, @t6, 'INFSEC1', 'Information Assurance And Security 1', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1659, 5001, @t6, 'CAPSTR1', 'Capstone Project And Research 1', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1660, 5001, @t6, 'GENED03', 'The Contemporary World', 3, 1.00, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (34, 5002, @t1, 'COMM101', 'Introduction To Communication Media', 3, 1.25, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (35, 5002, @t1, 'GENED01', 'Understanding The Self', 3, 1.50, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (36, 5002, @t1, 'GENED05', 'Purposive Communication', 3, 1.50, 'Passed', 0, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
@@ -1364,10 +1372,10 @@ INSERT INTO subject_records (record_id, student_id, term_id, subject_code, subje
 COMMIT;
 
 -- ======================== 6. Checks (expected values in the comments) ========================
--- 7 terms; 42 students (14 per program); 987 subject records; 7 accounts (1 admin, 6 students).
+-- 7 terms; 42 students (BACOM 13, BSBA-OM 14, BSIT 15); 993 subject records; 7 accounts (1 admin, 6 students).
 SELECT (SELECT COUNT(*) FROM academic_terms) AS terms, (SELECT COUNT(*) FROM students) AS students,
        (SELECT COUNT(*) FROM subject_records) AS subject_records, (SELECT COUNT(*) FROM users) AS accounts;
-SELECT program, COUNT(*) AS students FROM students GROUP BY program ORDER BY program;   -- BACOM 14, BSBA-OM 14, BSIT 14
+SELECT program, COUNT(*) AS students FROM students GROUP BY program ORDER BY program;   -- BACOM 13, BSBA-OM 14, BSIT 15
 SELECT t.term_code, t.academic_year, t.semester, COUNT(r.record_id) AS records
   FROM academic_terms t LEFT JOIN subject_records r ON r.term_id = t.term_id GROUP BY t.term_id ORDER BY t.sort_order;
 
@@ -1456,11 +1464,11 @@ SET @is_demo := (SELECT COUNT(*) FROM students WHERE student_id = 5001 AND stude
 SET @adm := (SELECT user_id FROM users WHERE username = 'demo.admin');
 CREATE TEMPORARY TABLE `_aei_demo_activities` LIKE `activities`;
 INSERT INTO `_aei_demo_activities` (activity_id, student_id, title, category, organization, role, level, academic_year, recognition, description, status, review_remarks, submitted_by, reviewed_by, reviewed_at, created_at, updated_at) VALUES
-  (1, 5001, 'President, Communication Arts Society', 'Leadership', 'Communication Arts Society', 'President', 'College', '2023-2024', NULL, 'Elected for the academic year.', 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (2, 5001, 'Member, Campus Broadcasting Guild', 'Organization Membership', 'Campus Broadcasting Guild', 'Member', 'College', '2024-2025', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (3, 5001, 'Inter-School Broadcasting Competition', 'Academic Competition', 'Inter-School Broadcasting Competition', 'Participant', 'City', '2025-2026', 'Finalist', NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (4, 5001, 'Media Literacy Seminar', 'Seminar and Training', 'Media Literacy Seminar', 'Participant', 'University', '2023-2024', 'Certificate', NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
-  (5, 5001, 'Secretary, College Student Publication', 'Leadership', 'College Student Publication', 'Secretary', 'College', '2024-2025', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (1, 5001, 'President, Information Technology Society', 'Leadership', 'Information Technology Society', 'President', 'College', '2023-2024', NULL, 'Elected for the academic year.', 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (2, 5001, 'Member, Programming Club', 'Organization Membership', 'Programming Club', 'Member', 'College', '2024-2025', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (3, 5001, 'Inter-School Programming Contest', 'Technical Competition', 'Inter-School Programming Contest', 'Participant', 'City', '2025-2026', 'Finalist', NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (4, 5001, 'Cybersecurity Awareness Seminar', 'Seminar and Training', 'Cybersecurity Awareness Seminar', 'Participant', 'University', '2023-2024', 'Certificate', NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
+  (5, 5001, 'Secretary, Web Development Circle', 'Leadership', 'Web Development Circle', 'Secretary', 'College', '2024-2025', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (6, 5001, 'Relief Packing Volunteer', 'Volunteer Activities', 'City Disaster Response Office', 'Volunteer', 'City', '2025-2026', NULL, 'Waiting for the organization adviser''s certification.', 'Submitted', NULL, NULL, NULL, NULL, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (7, 5002, 'President, Communication Arts Society', 'Leadership', 'Communication Arts Society', 'President', 'College', '2023-2024', NULL, 'Elected for the academic year.', 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (8, 5002, 'Member, Campus Broadcasting Guild', 'Organization Membership', 'Campus Broadcasting Guild', 'Member', 'College', '2024-2025', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
@@ -2348,7 +2356,7 @@ INSERT INTO activities (activity_id, student_id, title, category, organization, 
   (169, 5062, 'Member, Peer Counseling Circle', 'Organization Membership', 'Peer Counseling Circle', 'Member', 'College', '2025-2026', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (170, 5062, 'Feeding Program', 'Community Involvement', 'Barangay Outreach', 'Volunteer', 'Barangay', '2025-2026', NULL, NULL, 'Verified', NULL, NULL, @adm, '2026-11-20 09:00:00', '2026-11-20 08:00:00', '2026-11-20 08:00:00');
 COMMIT;
--- Checks: expect students 62 (BSCS 5, BSED-MATH 5, BSED-PE 5, BSPSY 5 added), subject_records 1654, accounts 11,
+-- Checks: expect students 62 (BSCS 5, BSED-MATH 5, BSED-PE 5, BSPSY 5 added), subject_records 1660, accounts 11,
 -- activities 170, subject_title 120 characters.
 SELECT (SELECT COUNT(*) FROM students) AS students, (SELECT COUNT(*) FROM subject_records) AS subject_records,
        (SELECT COUNT(*) FROM users) AS accounts, (SELECT COUNT(*) FROM activities) AS activities,
