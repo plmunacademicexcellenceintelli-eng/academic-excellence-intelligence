@@ -161,11 +161,33 @@ function m1_terms(): array
         $counted = m1_has_is_test() ? ' AND r.is_test = 0' : '';
         $rows  = db()->query('SELECT t.term_id, t.term_code, t.term_name, t.academic_year, t.semester,
                                      EXISTS (SELECT 1 FROM subject_records r WHERE r.term_id = t.term_id' . $counted . ') AS has_records
-                                FROM academic_terms t ORDER BY t.sort_order')->fetchAll();
+                                FROM academic_terms t ORDER BY t.sort_order, t.term_id')->fetchAll();
+        $rows  = m1_terms_in_time_order($rows);
         $terms = array_map(fn($t) => ['id' => $t['term_code'], 'name' => $t['term_name'], 'ay' => $t['academic_year'],
                                       'sem' => $t['semester'], 'termId' => (int)$t['term_id'], 'loaded' => (bool)$t['has_records']], $rows);
     }
     return $terms;
+}
+
+/**
+ * Terms in time order. sort_order is normally already chronological; but when every term has a readable academic
+ * year ("2024-2025") and semester (1st, 2nd, Summer/Midyear), that is used instead, so a term added later with a
+ * wrong sort_order cannot put the charts' semesters out of order. If any term cannot be read, sort_order is kept.
+ * Only the ORDER of the list changes here; nothing in the database is changed.
+ */
+function m1_terms_in_time_order(array $rows): array
+{
+    $keyed = [];
+    foreach ($rows as $i => $t) {
+        $sem = m1_semester_key((string)($t['semester'] ?? ''));
+        $rank = ['1st' => 1, '2nd' => 2, 'summer' => 3, 'midyear' => 3, 'mid-year' => 3][$sem] ?? null;
+        if (!preg_match('/^(\d{4})\s*[-\x{2013}\x{2014}]\s*\d{4}$/u', trim((string)($t['academic_year'] ?? '')), $m) || $rank === null) {
+            return $rows;
+        }
+        $keyed[] = [(int)$m[1], $rank, $i, $t];
+    }
+    usort($keyed, fn($a, $b) => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
+    return array_map(fn($k) => $k[3], $keyed);
 }
 
 /** "1st Semester", "1st Sem", "1st", "first semester" -> "1st"  (used to match the CSV semester column). */

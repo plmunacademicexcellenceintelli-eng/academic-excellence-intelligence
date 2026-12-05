@@ -22,6 +22,11 @@
   else if (q.has('expired')) showNotice('warning', 'Your session expired because of inactivity. Please sign in again.');
   else if (q.has('revoked')) showNotice('warning', 'Your session ended because your account was changed or deactivated.');
   else if (q.has('password_changed')) showNotice('success', 'Your password was changed. Please sign in with your new password.');
+  // Show these messages once: remove the flag from the address bar so a refresh (or going back) does not repeat it.
+  if (['logged_out', 'expired', 'revoked', 'password_changed'].some(function (k) { return q.has(k); })
+      && window.history && history.replaceState) {
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
 
   // Do not send the form before the server has given its token.
   form.addEventListener('submit', function (e) {

@@ -59,7 +59,7 @@ auth_page_start('Change password');
           <input type="password" class="form-control" id="confirm_password" name="confirm_password" maxlength="72" autocomplete="new-password" required>
           <div class="invalid-feedback">The passwords must match.</div>
         </div>
-        <button type="submit" class="btn btn-p w-100">Change password</button>
+        <button type="submit" class="btn btn-p w-100" data-busy="Saving...">Change password</button>
       </form>
       <div class="d-flex justify-content-between mt-3 small">
         <?php if (!$forced): ?><a href="<?= e(app_url(home_path_for($user))) ?>">Back to dashboard</a><?php else: ?><span></span><?php endif; ?>

@@ -22,10 +22,16 @@
   form.action = B.urls.logout;
   form.elements.csrf_token.value = B.csrf;
 
+  // "Logging out..." while the server ends the session (no second click). The server answers with the sign-in page.
+  function loggingOut() {
+    if (window.AEI_LOAD) window.AEI_LOAD.busy(document.getElementById('logoutConfirm'), 'Logging out...');
+  }
+  form.addEventListener('submit', loggingOut);
+
   var btn = document.getElementById('logoutBtn');
   if (btn) btn.addEventListener('click', function () {
     if (window.bootstrap && bootstrap.Modal) bootstrap.Modal.getOrCreateInstance(document.getElementById('logoutModal')).show();
-    else if (window.confirm('Are you sure you want to log out?')) form.submit();
+    else if (window.confirm('Are you sure you want to log out?')) { loggingOut(); form.submit(); }
   });
 
   // ---------- Inactivity timeout ----------

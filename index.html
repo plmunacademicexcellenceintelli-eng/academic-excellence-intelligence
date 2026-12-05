@@ -54,7 +54,7 @@
             <div class="invalid-feedback">Enter your password.</div>
           </div>
         </div>
-        <button type="submit" class="btn btn-p w-100" id="loginBtn">Sign in</button>
+        <button type="submit" class="btn btn-p w-100" id="loginBtn" data-busy="Signing in...">Sign in</button>
       </form>
       <p class="auth-help">Forgot your password or locked out? Please contact the system administrator.<br>
         Accounts are created by the administrator; there is no self-registration.</p>
@@ -62,6 +62,8 @@
     <p class="auth-foot">PLMun AEI · Pamantasan ng Lungsod ng Muntinlupa · Authorized users only</p>
   </main>
 </div>
+<script src="js/loader.js"></script>
+<script type="module" src="js/vendor/ldrs/register.js"></script>
 <script src="js/login-page.js"></script>
 <script src="js/auth-pages.js"></script>
 </body>

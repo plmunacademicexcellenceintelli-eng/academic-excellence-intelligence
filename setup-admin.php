@@ -127,7 +127,7 @@ auth_page_start('First administrator setup');
           <label for="confirm_password" class="form-label">Confirm password</label>
           <input type="password" class="form-control" id="confirm_password" name="confirm_password" maxlength="72" autocomplete="new-password" required>
         </div>
-        <button type="submit" class="btn btn-p w-100">Create administrator</button>
+        <button type="submit" class="btn btn-p w-100" data-busy="Creating account...">Create administrator</button>
       </form>
 <?php
 auth_page_end(['js/auth-pages.js']);

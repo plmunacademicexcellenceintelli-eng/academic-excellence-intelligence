@@ -27,8 +27,11 @@
       if (bad) bad.focus();
       return;
     }
-    var b = form.querySelector('button[type=submit]');
-    if (b) { b.disabled = true; b.textContent = 'Please wait…'; }
+    // Busy button ("Signing in...", "Saving..."): no double submit. The server answers with a new page, so the
+    // button never needs to be given back here (a page restored with Back is reloaded below).
+    var b = form.querySelector('button[type=submit]'), text = (b && b.dataset.busy) || 'Please wait...';
+    if (b && window.AEI_LOAD) window.AEI_LOAD.busy(b, text);
+    else if (b) { b.disabled = true; b.textContent = text; }
   });
   // Pages restored from the browser's back/forward cache are reloaded so they never show stale state.
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });

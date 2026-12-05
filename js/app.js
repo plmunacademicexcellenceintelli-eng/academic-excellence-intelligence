@@ -34,17 +34,29 @@ const AUTH = window.AEI_BOOT || { user: {}, urls: {} },
 const ME = A ? null : S.find(x => AUTH.user.student && x.id === AUTH.user.student.studentId) || null;
 
 // ---- Server requests: JSON POST with the CSRF token; the reply carries the refreshed data. ----
-function post(url, body) {
+// busy = optional [button, 'Saving...']: the button shows an LDRS spinner and the text while the request runs
+// (disabled, so it cannot be sent twice) and is always given back when the request fails.
+// A request that gets no answer is stopped after `timeout` ms with a clear message (no endless loading).
+function post(url, body, busy, timeout = 90000) {
+  const done = busy && busy[0] && window.AEI_LOAD ? AEI_LOAD.busy(busy[0], busy[1]) : () => {};
+  const ctl = window.AbortController ? new AbortController() : null,
+    timer = ctl && setTimeout(() => ctl.abort(), timeout);
   return fetch(url, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AUTH.csrf },
     body: JSON.stringify(body),
+    signal: ctl ? ctl.signal : undefined,
   })
-    .catch(() => {
-      throw Object.assign(new Error('The server could not be reached. Check your connection and try again.'), {
-        errors: {},
-      });
+    .catch(x => {
+      throw Object.assign(
+        new Error(
+          x && x.name == 'AbortError'
+            ? 'The server took too long to answer. The change may or may not have been saved: reload the page to check before trying again.'
+            : 'The server could not be reached. Check your connection and try again.'
+        ),
+        { errors: {} }
+      );
     })
     .then(r =>
       r
@@ -63,6 +75,19 @@ function post(url, body) {
           if (j.co) m4Apply(j.co);
           return j;
         })
+    )
+    .then(
+      j => {
+        clearTimeout(timer);
+        done(true);
+        return j;
+      },
+      x => {
+        clearTimeout(timer);
+        done(false);
+        if (window.AEI_LOAD) AEI_LOAD.announce(x.message);
+        throw x;
+      }
     );
 }
 const markErrors = (x, map) =>
@@ -123,7 +148,7 @@ const DESC = {
   dashboard: 'Academic performance, honors screening and co-curricular activity at a glance.',
   profile: 'Add, update and search student profiles.',
   'academic-records': 'Subject grades, units and semester GWA for each academic term.',
-  honors: "Preliminary screening for Latin Honors, the Dean's List and the President's Award.",
+  honors: "Preliminary screening for Latin Honors and the Dean's List.",
   analytics: 'Semester GWA trends and next-semester estimates.',
   cocurricular: 'Record and review student activities in AEI. The official evaluation is done by OSA.',
   reports: 'Printable summaries and CSV exports.',
@@ -442,7 +467,11 @@ const valueLabels = {
           txt = type == 'line' || o.decimals ? Number(v).toFixed(2) : String(v);
         ctx.textAlign = horiz ? 'left' : 'center';
         ctx.textBaseline = horiz ? 'middle' : 'bottom';
-        ctx.fillText(txt, horiz ? el.x + 6 : el.x, horiz ? el.y : el.y - 6);
+        // keep line-chart labels inside the plot area (a label on the first or last point never covers the axis)
+        const w = ctx.measureText(txt).width / 2 + 2,
+          a = c.chartArea,
+          x = horiz ? el.x + 6 : Math.min(Math.max(el.x, a.left + w), a.right - w);
+        ctx.fillText(txt, x, horiz ? el.y : el.y - 6);
       });
     });
     ctx.restore();
@@ -514,20 +543,53 @@ const gwaScale = vals => {
     grid: { color: PAL.grid },
   };
 };
-const hbar = (id, labels, data, colors) =>
-  chart(id, {
+// Splits a long category name into lines of about `max` characters (whole words), so axis labels are never cut off.
+function wrapLabel(text, max) {
+  const words = String(text).split(/\s+/),
+    lines = [];
+  for (const w of words) {
+    const last = lines[lines.length - 1];
+    if (last != null && (last + ' ' + w).length <= max) lines[lines.length - 1] = last + ' ' + w;
+    else lines.push(w);
+  }
+  return lines.length > 1 ? lines : String(text);
+}
+// Horizontal bars. Long labels wrap onto 2-3 lines (narrower on small screens); the full name stays in the tooltip.
+// With many categories the chart grows taller instead of squeezing the bars and labels together.
+const hbar = (id, labels, data, colors) => {
+  const box = (document.getElementById(id) || {}).parentElement;
+  if (box && box.classList.contains('chart-box')) {
+    box.dataset.h = box.dataset.h || parseInt(box.style.height, 10) || 230;
+    box.style.height = Math.max(+box.dataset.h, labels.length * 28 + 40) + 'px';   // 28 px per category (room for 2 lines)
+  }
+  return chart(id, {
     type: 'bar',
-    data: { labels, datasets: [{ data, backgroundColor: colors || PAL.navy, barThickness: 18 }] },
+    data: { labels, datasets: [{ data, backgroundColor: colors || PAL.navy, maxBarThickness: 18 }] },
     options: {
       indexAxis: 'y',
       layout: { padding: { right: 30 } },
-      plugins: { legend: { display: false } },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { title: items => (items.length ? String(labels[items[0].dataIndex]) : '') } },
+      },
       scales: {
         x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: PAL.grid } },
-        y: { grid: { display: false }, ticks: { color: PAL.ink } },
+        y: {
+          grid: { display: false },
+          ticks: {
+            color: PAL.ink,
+            autoSkip: false,
+            font: c => ({ size: c.chart.width < 360 ? 10 : 11, lineHeight: 1.15 }),
+            callback(v) {
+              return wrapLabel(this.getLabelForValue(v), this.chart.width < 360 ? 12 : 16);
+            },
+          },
+          afterFit: a => (a.width = Math.min(a.width, Math.max(84, a.chart.width * 0.45))),
+        },
       },
     },
   });
+};
 const vbar = (id, labels, data, colors) =>
   chart(id, {
     type: 'bar',
@@ -592,9 +654,31 @@ const gwaLine = (id, labels, datasets, opts = {}) =>
           opts.byTerm ? { mode: 'index', intersect: false } : {}
         ),
       },
-      scales: { y: gwaScale(datasets.flatMap(d => d.data)), x: { grid: { display: false } } },
+      scales: { y: gwaScale(datasets.flatMap(d => d.data)), x: termAxis() },
     },
   });
+// Semester axis: EVERY semester gets its label (Chart.js would otherwise silently skip labels on narrow screens),
+// written on two lines ("2nd Sem" / "2025–26") so nothing is cut off or overlaps; shorter on very narrow charts.
+function termTickLabel(label, slot) {
+  const m = /^(.*?) (\d{4}–\d{2})( \(estimate\))?$/.exec(String(label));
+  if (!m) return String(label).length > 14 && slot < 90 ? String(label).split(' ') : label;
+  const sem = slot < 52 ? m[1].replace(/ Sem(ester)?$/, '') : m[1];   // "1st Sem" -> "1st" when space is tight
+  return m[3] ? [sem, m[2], slot < 52 ? 'est.' : '(estimate)'] : [sem, m[2]];
+}
+const termAxis = () => ({
+  grid: { display: false },
+  ticks: {
+    autoSkip: false,
+    maxRotation: 0,
+    minRotation: 0,
+    color: PAL.ink,
+    font: c => ({ size: c.chart.width < 480 ? 10 : 11 }),
+    callback(v) {
+      const n = this.chart.data.labels.length || 1;
+      return termTickLabel(this.getLabelForValue(v), this.chart.chartArea ? this.chart.chartArea.width / n : this.chart.width / n);
+    },
+  },
+});
 
 // ---- Major / Minor subjects (classification rule: classifySubject in data.js) ----
 // Subject code with a small coloured dot: blue = Major, muted gold = Minor (no separate column).
@@ -734,9 +818,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
 <p class="small text-muted mb-0">A lower GWA means better performance. Honors figures are preliminary screening results, not official decisions.</p>`,
       i() {
         $('#w1').innerHTML = chartPanel('c1', 'Average GWA per semester', 'Overall, Major and Minor GWA · lower is better', 230);
-        $('#w2').innerHTML = chartPanel('c2', 'Performance trends', 'Number of students by GWA trend', 230);
-        $('#w3').innerHTML = chartPanel('c3', 'Latin Honors screening', 'Graduating students · preliminary', 230);
-        $('#w4').innerHTML = chartPanel('c4', 'Verified activities', 'Co-curricular activities by category', 230);
+        $('#w2').innerHTML = chartPanel('c2', 'Performance trends', 'Number of students by GWA trend', 260);
+        $('#w3').innerHTML = chartPanel('c3', 'Latin Honors screening', 'Graduating students · preliminary', 260);
+        $('#w4').innerHTML = chartPanel('c4', 'Verified activities', 'Co-curricular activities by category', 260);
         const draw = () => {
           fillSelect('fd', progPairs(S), 'All programs');
           fillSelect('fy', yearPairs(S), 'All year levels');
@@ -1030,7 +1114,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     'fas2',
     [['', 'Not recorded']].concat(ACADEMIC_STATUSES.map(x => [x, x])),
     s.acad || ''
-  )}<div class=form-text>Enrollment classification. Official definitions are pending PLMun confirmation.</div></div>
+  ).replace(' required', '')}<div class=form-text>Enrollment classification. Official definitions are pending PLMun confirmation.</div></div>
   <div class="col-md-6"><label class=form-label for=fss>Account status</label>${sel(
     'fss',
     [
@@ -1078,7 +1162,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               academic_status: $('#fas2').value,
             };
             $('#sfb').disabled = true;
-            post(AUTH.urls.students, { action: e ? 'update' : 'create', student: d })
+            post(AUTH.urls.students, { action: e ? 'update' : 'create', student: d }, [$('#sfb'), e ? 'Saving...' : 'Adding student...'])
               .then(j => {
                 fill();
                 draw();
@@ -1243,7 +1327,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                     overwrite: x.st == 'dup' && document.querySelector(`[data-ow="${n}"]`).checked,
                   }));
                 $('#ci').disabled = true;
-                post(AUTH.urls.students, { action: 'import', rows })
+                post(AUTH.urls.students, { action: 'import', rows }, [$('#ci'), 'Importing students...'], 180000)
                   .then(j => {
                     const c = j.counts,
                       bad = j.results.filter(r => r.result == 'rejected');
@@ -1489,7 +1573,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               grade: x.grade,
               remarks: autoRemark(x.grade),
             })),
-          })
+          }, [$('#sv'), 'Saving grades...'])
             .then(() => {
               draft = null;
               draw();
@@ -1531,7 +1615,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             o.remarks = autoRemark(o.grade);
             const b = $('#af button.btn-p');
             b.disabled = true;
-            post(AUTH.urls.records, { action: 'add', student_id: cur, term: tid, record: o })
+            post(AUTH.urls.records, { action: 'add', student_id: cur, term: tid, record: o }, [b, 'Saving...'])
               .then(() => {
                 hideModal();
                 draw();
@@ -1676,7 +1760,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                     overwrite: x.st == 'dup' && document.querySelector(`[data-ow="${n}"]`).checked,
                   }));
                 $('#ci').disabled = true;
-                post(AUTH.urls.records, { action: 'import', rows })
+                post(AUTH.urls.records, { action: 'import', rows }, [$('#ci'), 'Importing grades...'], 180000)
                   .then(j => {
                     const c = j.counts,
                       bad = j.results.filter(r => r.result == 'rejected');
@@ -1711,7 +1795,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   honors() {
     return {
       h: `<div class=note><i class="bi bi-info-circle"></i> Preliminary screening based on the records in the system. Requirements that the records cannot show are marked <b>Pending verification</b>. No student is declared an awardee here: official lists are decided through the University's approval process.</div>
-<ul class="nav nav-tabs mb-3" role=tablist><li class=nav-item role=presentation><a href=#latin class=nav-link data-t=latin role=tab>Latin Honors</a></li><li class=nav-item role=presentation><a href=#deans class=nav-link data-t=deans role=tab>Dean's List</a></li><li class=nav-item role=presentation><a href=#president class=nav-link data-t=president role=tab>President's Award</a></li></ul>
+<ul class="nav nav-tabs mb-3" role=tablist><li class=nav-item role=presentation><a href=#latin class=nav-link data-t=latin role=tab>Latin Honors</a></li><li class=nav-item role=presentation><a href=#deans class=nav-link data-t=deans role=tab>Dean's List</a></li></ul>
 <div id=hc class="row kpi-ledger"></div>
 <div class=panel><div class="row g-2 mb-3"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by student name or ID"></div><div class="col-6 col-md-auto" id=ftw><select id=ft class=form-select aria-label=Semester></select></div><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Result></select></div><div class="col-6 col-md-auto" id=fcw><select id=fc class=form-select aria-label="Honors category"></select></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
 <div id=cnt class="small text-muted mb-2"></div><div id=tb></div><div id=pgr></div></div>
@@ -1719,7 +1803,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       i() {
         const pg = pagerState();
         let tab = (location.hash || '#latin').slice(1);
-        if (!['latin', 'deans', 'president'].includes(tab)) tab = 'latin';
+        if (!['latin', 'deans'].includes(tab)) tab = 'latin';
         $('#ft').innerHTML = TERMS.slice()
           .reverse()
           .map(t => `<option value=${t.id}>${esc(t.name)}</option>`)
@@ -1733,7 +1817,6 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               ' · '
             )}.</p><p class=mb-1><b>Also required:</b> NSTP passed; no major violation from 1st to 4th year; complete Certificate of Grades, 1st to 4th year.</p><p class=mb-0><b>Approval:</b> the Registrar lists the candidates, the College Dean recommends, the Registrar and the Deans deliberate, and the University Council conducts the final deliberation.</p>`,
           deans: `<p class=mb-1><b>Qualifications:</b> resident of PLMun for one year; 2nd- to 4th-year student; no grade lower than 1.75 in major subjects and no Incomplete grades; full load; full-time student with no derogatory record in the Guidance Office.</p><p class=mb-1><b>Requirements:</b> recommendation letter from former professors, the required GPA, and a Certificate of Good Moral Character.</p><p class=mb-0>The required GPA is not stated in the Student Handbook, and the system does not record major subjects, INC grades or Guidance records, so these stay <b>Pending verification</b>. Screened per semester from the grades recorded for that semester.</p>`,
-          president: `<p class=mb-1><b>Academic (50%):</b> four-year residency; no grade lower than 2.0 in any subject since admission; at least 18 academic units per semester.</p><p class=mb-1><b>Performance (30%):</b> active involvement in co-curricular activities, talent or skill, organization membership or leadership, contests, conferences, trainings, seminars and community projects. <b>Verbal communication (10%)</b> and <b>personality projection (10%)</b>.</p><p class=mb-0><b>Other:</b> support of the PLMun Vision, Mission and Goals; good moral character; final interview by the University President, whose result is final. The system screens the grade requirement only and calculates no score.</p>`,
         };
         const CFG = {
           latin: {
@@ -1745,11 +1828,6 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             pop: s => DEANS_RULES.years.includes(+s.yr),
             ev: s => evaluateDeansList(s, $('#ft').value),
             scope: '2nd- to 4th-year students',
-          },
-          president: {
-            pop: s => s.yr == PRES_RULES.screenYear,
-            ev: s => evaluatePresidents(s),
-            scope: 'graduating (4th-year) students',
           },
         };
         const draw = () => {
@@ -1790,15 +1868,10 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                 ) +
                 kpi('exclamation-circle', 'Needs review', k('review'), 'Missing terms or NSTP') +
                 kpi('dash-circle', 'Does not meet criteria', k('notmet'))
-              : tab == 'deans'
-                ? kpi('people', 'Students screened', inScope.length, esc(termName($('#ft').value))) +
-                  kpi('award', 'Meet recorded criteria', k('candidate'), 'All grades 1.75 or better') +
-                  kpi('exclamation-circle', 'Needs review', k('review'), 'Major subjects to confirm') +
-                  kpi('calendar-x', 'No grades this semester', all.filter(e => e.key == 'scope').length)
-                : kpi('people', 'Graduating students screened', all.length) +
-                  kpi('award', 'Meet recorded criteria', k('candidate'), 'No grade lower than 2.00') +
-                  kpi('exclamation-circle', 'Needs review', k('review'), 'Missing terms') +
-                  kpi('dash-circle', 'Does not meet criteria', k('notmet'), 'A grade lower than 2.00');
+              : kpi('people', 'Students screened', inScope.length, esc(termName($('#ft').value))) +
+                kpi('award', 'Meet recorded criteria', k('candidate'), 'All grades 1.75 or better') +
+                kpi('exclamation-circle', 'Needs review', k('review'), 'Major subjects to confirm') +
+                kpi('calendar-x', 'No grades this semester', all.filter(e => e.key == 'scope').length);
           const q = $('#q').value.trim().toLowerCase(),
             fd = $('#fd').value,
             fs = $('#fs').value,
@@ -1811,7 +1884,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               (tab != 'latin' || !fc || e.category == fc)
           );
           const ORD = { candidate: 0, review: 1, notmet: 2, scope: 3 },
-            val = e => (tab == 'latin' ? (e.gwa ?? 9) : tab == 'deans' ? (e.gwa ?? 9) : (e.low ?? 9));
+            val = e => e.gwa ?? 9;
           r.sort((a, b) => ORD[a.key] - ORD[b.key] || val(a) - val(b) || a.s.name.localeCompare(b.s.name));
           $('#cnt').textContent = pop.length ? `${r.length} of ${pop.length} ${C.scope}` : '';
           const rows = pageRows(r, pg);   // only the current page is drawn
@@ -1840,34 +1913,20 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                       det(e),
                     ])
                   )
-                : tab == 'deans'
-                  ? tbl(
-                      ['Student number', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason', ''],
-                      rows.map(e => [
-                        esc(e.s.num),
-                        `<b>${esc(e.s.name)}</b>`,
-                        esc(progShort(e.s.prog)),
-                        yearLabel(e.s.yr),
-                        fx(e.gwa),
-                        e.units || '—',
-                        ePill(e),
-                        reason(e),
-                        det(e),
-                      ])
-                    )
-                  : tbl(
-                      ['Student number', 'Name', 'Program', 'Lowest grade', 'Verified activities', 'Result', 'Reason', ''],
-                      rows.map(e => [
-                        esc(e.s.num),
-                        `<b>${esc(e.s.name)}</b>`,
-                        esc(progShort(e.s.prog)),
-                        fx(e.low),
-                        e.co.verified,
-                        ePill(e),
-                        reason(e),
-                        det(e),
-                      ])
-                    );
+                : tbl(
+                    ['Student number', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason', ''],
+                    rows.map(e => [
+                      esc(e.s.num),
+                      `<b>${esc(e.s.name)}</b>`,
+                      esc(progShort(e.s.prog)),
+                      yearLabel(e.s.yr),
+                      fx(e.gwa),
+                      e.units || '—',
+                      ePill(e),
+                      reason(e),
+                      det(e),
+                    ])
+                  );
           $('#pgr').innerHTML = r.length ? pagerHtml(pg, r.length, 'Students') : '';
           bindPager($('#pgr'), pg, draw);
           $$('.v').forEach(b => (b.onclick = () => awardDetail(CFG[tab].ev(S.find(x => x.id == +b.dataset.id)))));
@@ -2291,7 +2350,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             b =>
               (b.onclick = () => {
                 b.disabled = true;
-                post(AUTH.urls.activities, { action: 'set_status', aid, status: b.dataset.v, remarks: $('#rr').value })
+                post(AUTH.urls.activities, { action: 'set_status', aid, status: b.dataset.v, remarks: $('#rr').value }, [b, 'Saving...'])
                   .then(j => {
                     hideModal();
                     done(j.message);
@@ -2328,15 +2387,15 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   <div class="input-group mt-3"><label class=visually-hidden for=nc>New category</label><input id=nc class=form-control placeholder="New category name" maxlength=40><button class="btn btn-p" id=acb>Add category</button></div>`,
             'md'
           );
-          const run = body =>
-            post(AUTH.urls.activities, body)
+          const run = (body, btn) =>
+            post(AUTH.urls.activities, body, [btn, 'Saving...'])
               .then(() => {
                 drawList();
                 cats();
               })
               .catch(x => ($('#ce').innerHTML = `<div class="alert alert-danger py-2 small">${errList(x)}</div>`));
-          $$('.dc').forEach(b => (b.onclick = () => run({ action: 'delete_category', name: b.dataset.c })));
-          $('#acb').onclick = () => run({ action: 'add_category', name: $('#nc').value });
+          $$('.dc').forEach(b => (b.onclick = () => run({ action: 'delete_category', name: b.dataset.c }, b)));
+          $('#acb').onclick = () => run({ action: 'add_category', name: $('#nc').value }, $('#acb'));
         };
         const tab = n => {
           $('#v1').hidden = n != 1;
@@ -2425,26 +2484,6 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               e.summary,
             ]),
       },
-      president: {
-        title: "President's Award Screening (preliminary)",
-        screen: true,
-        cols: [
-          'Student number',
-          'Name',
-          'Program',
-          'Lowest grade',
-          'Semesters recorded',
-          'Verified activities',
-          'Result',
-          'Reason',
-        ],
-        rows: (l, f) =>
-          l
-            .filter(s => s.yr == PRES_RULES.screenYear)
-            .map(evaluatePresidents)
-            .filter(e => !f || e.key == f)
-            .map(e => [e.s.num, e.s.name, progShort(e.s.prog), fx(e.low), e.terms, e.co.verified, lab(e), e.summary]),
-      },
       academic: {
         title: 'Student Academic Summary',
         cols: [
@@ -2518,7 +2557,6 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     const opts = [
       ['latin', 'Latin Honors screening'],
       ['deans', "Dean's List screening"],
-      ['president', "President's Award screening"],
       ['academic', 'Student academic summary'],
       ...(CO.ready
         ? [
@@ -2643,7 +2681,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
      ', '
    )}. Also: NSTP passed, no major violation, complete Certificate of Grades. Screened for 4th-year students.</p>
  <p><b>Dean's List.</b> 2nd- to 4th-year students; no grade lower than 1.75 in major subjects; no INC; full load; one-year residency; required GPA (not stated in the handbook). Screened per semester.</p>
- <p><b>President's Award.</b> Four-year residency; no grade lower than 2.0 in any subject; at least 18 academic units per semester; co-curricular performance, verbal communication, personality and a final interview by the University President.</p>
+ <p><b>President's Award.</b> Not screened by the system, because its official criteria have not yet been verified for this project.</p>
  <p><b>Probation indicator.</b> Final grades of 5.00 in two subjects in a semester (placement on probation is upon the Dean's recommendation).</p>
  <p class=mb-0><b>Analytics monitoring settings</b> (set in the system, not university policy): trend threshold ±${A2.flat.toFixed(2)} per semester; at least ${A2.minTerms} graded semesters; support indicator above GWA ${A2.watchGwa.toFixed(2)} or with a 5.00 grade.</p></div></div>
  <div class=panel><b>About</b><p class="small mb-1 mt-2"><b>${esc(TITLE.full)}</b><br>Pamantasan ng Lungsod ng Muntinlupa.</p><p class="small mb-0">${DEMO ? 'This installation contains <b>fictional demonstration data</b>. ' : ''}Screening results are preliminary and support, but do not replace, the University's official evaluation. Trends and estimates are basic statistics.</p></div>`,
@@ -2680,9 +2718,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     return {
       h: `<section class=term-band aria-label="Your enrolment"><div><h2>Welcome, ${esc(ME.first || ME.name)}</h2><p>${esc(progName(ME.prog))} · ${yearLabel(ME.yr)}, Section ${esc(ME.sec)}</p></div>${lt ? termBadge(lt) : ''}</section>
 <div class="row kpi-ledger">${trioCards(t)}</div>
-<div class="row g-3"><div class=col-lg-8><div class=panel><div class=chart-head><b>Your GWA per semester</b><small>Overall, Major and Minor GWA · lower is better · click a legend item to show or hide a line</small></div><div class=chart-box style="height:260px"><canvas id=c1 role=img aria-label="Your Overall, Major and Minor GWA"></canvas></div><a href=s-insights.php class="small d-inline-block mt-2">View trend details and estimate</a></div></div>
+<div class="row g-3 dash-row"><div class=col-lg-8><div class=panel><div class=chart-head><b>Your GWA per semester</b><small>Overall, Major and Minor GWA · lower is better · click a legend item to show or hide a line</small></div><div class=chart-box style="height:340px"><canvas id=c1 role=img aria-label="Your Overall, Major and Minor GWA"></canvas></div><a href=s-insights.php class="small d-inline-block mt-2">View trend details and estimate</a></div></div>
 <div class=col-lg-4><div class="panel h-100"><b>Latest semester</b>${latestBox}</div></div></div>
-<div class="row g-3"><div class=col-lg-5><div class="panel h-100"><b>Major and Minor Subjects</b><small class="d-block text-muted">Subjects recorded so far (NSTP is listed as a Minor subject but not counted in any GWA)</small>${classBox}</div></div>
+<div class="row g-3 dash-row"><div class=col-lg-5><div class="panel h-100"><b>Major and Minor Subjects</b><small class="d-block text-muted">Subjects recorded so far (NSTP is listed as a Minor subject but not counted in any GWA)</small>${classBox}</div></div>
 <div class=col-lg-7><div class="panel h-100"><b>Honors and awards screening</b><small class="d-block text-muted">Preliminary results, not official decisions</small><div class=mt-2>${screens.map(x => `<div class=attn><span>${x[0]}<br><small class=text-muted>${x[2]}</small></span>${x[1]}</div>`).join('')}</div><p class="small mb-0 mt-2">Verified activities: <b>${sm.verified}</b>${sm.rejected ? ` · <a href=s-cocurricular.php>${sm.rejected} rejected</a> (you can edit and resubmit)` : ''}${sm.submitted ? ` · ${sm.submitted} awaiting verification` : ''}</p><a href=s-honors.php class="btn btn-o btn-sm mt-3">View screening details</a></div></div></div>`,
       i() {
         trioChart('c1', { ...t, forecast: null, series: t.series });
@@ -2743,8 +2781,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   's-honors'() {
     const lt = latestTermOf(ME.id),
       L = evaluateHonors(ME),
-      Dl = lt ? evaluateDeansList(ME, lt.id) : null,
-      Pr = evaluatePresidents(ME);
+      Dl = lt ? evaluateDeansList(ME, lt.id) : null;
     const card = (title, e, extra = '') =>
       `<div class=panel><div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><b>${title}</b>${extra ? `<small class="d-block text-muted">${extra}</small>` : ''}</div>${ePill(e)}</div><p class="mt-2 mb-2">${esc(e.summary)}</p>${e.key == 'scope' ? '' : checklist(e) + reasons(e)}</div>`;
     return {
@@ -2757,8 +2794,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
         ) +
         (Dl
           ? card("Dean's List", Dl, `${esc(lt.name)}${Dl.gwa != null ? ' · Semester GWA ' + fx(Dl.gwa) : ''}`)
-          : `<div class=panel><b>Dean's List</b><p class="mt-2 mb-0 text-muted">No grades recorded yet.</p></div>`) +
-        card("President's Award", Pr),
+          : `<div class=panel><b>Dean's List</b><p class="mt-2 mb-0 text-muted">No grades recorded yet.</p></div>`),
     };
   },
   's-insights'() {
@@ -2806,7 +2842,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               (b.onclick = () => {
                 const a = actsOf(ME.id).find(x => x.aid == +b.dataset.a);
                 if (a && confirm(`Withdraw “${actTitle(a)}”?`))
-                  post(AUTH.urls.activities, { action: 'delete', aid: a.aid })
+                  post(AUTH.urls.activities, { action: 'delete', aid: a.aid }, [b, 'Withdrawing...'])
                     .then(j => done(j.message))
                     .catch(x => flash(errList(x), 'danger'));
               })
@@ -2838,7 +2874,6 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
 const AWARD_TITLE = {
   latin: 'Latin Honors screening',
   deans: "Dean's List screening",
-  pres: "President's Award screening",
 };
 function awardDetail(e) {
   const s = e.s,
@@ -2879,16 +2914,14 @@ function awardDetail(e) {
  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3"><small class=text-muted>Preliminary screening, not an official decision.</small><a class="btn btn-o btn-sm" href="academic-records.php?id=${s.id}">Academic records</a></div>`
   );
 }
-// The signed-in student's three screening results (status pill + short line), for the dashboard.
+// The signed-in student's screening results (status pill + short line), for the dashboard.
 function myScreens() {
   const lt = latestTermOf(ME.id),
     L = evaluateHonors(ME),
-    Pr = evaluatePresidents(ME),
     Dl = lt ? evaluateDeansList(ME, lt.id) : null;
   return [
     ['Latin Honors', ePill(L), esc(L.summary)],
     ["Dean's List", Dl ? ePill(Dl) : statusPill('scope'), Dl ? esc(lt.name) : 'No grades yet'],
-    ["President's Award", ePill(Pr), esc(Pr.summary)],
   ];
 }
 const coUnavailable = () =>
@@ -2983,7 +3016,7 @@ function activityForm(a, presetSid, done) {
     }
     const b = $('#af button.btn-p');
     b.disabled = true;
-    post(AUTH.urls.activities, e ? { action: 'update', aid: a.aid, activity: o } : { action: 'create', activity: o })
+    post(AUTH.urls.activities, e ? { action: 'update', aid: a.aid, activity: o } : { action: 'create', activity: o }, [b, 'Saving...'])
       .then(j => {
         hideModal();
         done(j.message);

@@ -5,7 +5,7 @@
 //   1. Reads the data that PHP put in the page (window.AEI_BOOT), taken from the MySQL database.
 //      Admin pages receive every student; Student pages receive ONLY the signed-in student's own data.
 //   2. Calculates the GWA, the trends and the dashboard figures.
-//   3. Applies the screening rules for Latin Honors, the Dean's List and the President's Award.
+//   3. Applies the screening rules for Latin Honors and the Dean's List.
 //
 // The rules follow the PLMun Student Handbook. A requirement that the records cannot show is
 // "Pending verification" and is never treated as met. No result is an official university decision.
@@ -261,7 +261,7 @@ const STATUS = {
   notmet: ['Does not meet criteria', 'r'],
   scope: ['Not in screening scope', 'o'],
 };
-// The Dean's List and President's Award still have important pending requirements,
+// The Dean's List still has important pending requirements,
 // so a positive result is worded more carefully: "Meets recorded criteria".
 const statusOf = e => (e.award != 'latin' && e.key == 'candidate' ? ['Meets recorded criteria', 'g'] : STATUS[e.key]);
 // Result of one requirement in a checklist.
@@ -508,89 +508,10 @@ function evaluateDeansList(s, tid) {
 }
 
 // =====================================================================================
-// 7. PRESIDENT'S AWARD (Student Handbook, "Honors and Awards")
-//    Academic 50%: four-year residency; no grade lower than 2.0 in any subject; at least 18 academic units
-//    per semester. Performance 30% (co-curricular), Verbal Communication 10%, Personality Projection 10%,
-//    good moral character, final interview by the University President.
-//    Only the grade requirement can be checked from the records. No score is calculated.
+// 7. (President's Award) Not screened automatically. It was removed from the automated evaluation because its
+//    official criteria have not yet been verified for this project. Add it back only after the criteria are
+//    confirmed by the University.
 // =====================================================================================
-const PRES_RULES = { screenYear: 4, minGrade: 2.0, minUnits: 18 };
-
-function evaluatePresidents(s) {
-  const recs = academicOf(s.id),
-    gaps = termGaps(recs),
-    co = coSummary(s.id);
-  const terms = ALL_TERMS.filter(t => recs.some(r => r.tid == t.id));
-  const unitsPerTerm = terms.map(t => recs.filter(r => r.tid == t.id).reduce((sum, r) => sum + r.units, 0));
-  const lowestLoad = unitsPerTerm.length ? Math.min(...unitsPerTerm) : null;
-  const o = {
-    s,
-    award: 'pres',
-    key: 'review',
-    good: recs,
-    terms: terms.length,
-    low: null,
-    lowRec: null,
-    co,
-    checks: [],
-    reasons: [],
-    summary: '',
-  };
-  // 18-unit load (Student Handbook): automatic, but only ever "Met" (every recorded semester has 18+ academic units
-  // and no semester is missing) or "Pending". Never "Not met": a missing subject record would lower a semester's units.
-  const loadOk = lowestLoad != null && lowestLoad >= PRES_RULES.minUnits && !gaps.length;
-  const load = check(
-    'At least 18 academic units every semester',
-    loadOk ? 'passed' : 'pending',
-    lowestLoad == null ? '' : `Lowest recorded load: ${lowestLoad} units${loadOk ? '' : '; verify with the Registrar'}`
-  );
-  const pending = [
-    manual('Four-year residency', `${terms.length} semester${terms.length == 1 ? '' : 's'} recorded`),
-    manual('Co-curricular performance (30%)', `${co.verified} verified activit${co.verified == 1 ? 'y' : 'ies'}`),
-    manual('Verbal communication (10%) and personality projection (10%)'),
-    manual('Good moral character and final interview by the University President'),
-  ];
-  if (s.yr != PRES_RULES.screenYear) {
-    o.key = 'scope';
-    o.summary = 'Screening applies to graduating (4th-year) students.';
-    o.checks = [check('Graduating (4th-year) student', 'notmet')];
-    return o;
-  }
-  if (!recs.length) {
-    o.summary = 'No academic records yet.';
-    o.checks = [check('No grade lower than 2.00 in any subject', 'pending'), load, ...pending];
-    return o;
-  }
-  o.lowRec = lowestGradeRecord(recs);
-  o.low = o.lowRec.grade;
-  const gradeFails = o.low > PRES_RULES.minGrade;
-  o.reasons.push({
-    t: gradeFails ? 'fail' : 'ok',
-    m: `Lowest grade ${two(o.low)} (${o.lowRec.code}, ${termName(o.lowRec.tid)}) ${gradeFails ? 'is lower than' : 'meets'} the 2.00 requirement.`,
-  });
-  if (gaps.length)
-    o.reasons.push({ t: 'warn', m: 'No records for ' + gaps.join('; ') + '. Verify enrollment and grades.' });
-  o.reasons.push({
-    t: 'info',
-    m: `Supporting information: ${co.verified} verified co-curricular activities; the selection committee evaluates performance, communication and personality.`,
-  });
-  o.checks = [
-    check(
-      'No grade lower than 2.00 in any subject',
-      gradeFails ? 'notmet' : gaps.length ? 'pending' : 'passed',
-      'Recorded semesters only'
-    ),
-    load,
-    ...pending,
-  ];
-  o.key = gradeFails ? 'notmet' : gaps.length ? 'review' : 'candidate';
-  o.summary = gradeFails
-    ? 'Based on the recorded grades, a grade is lower than 2.00.'
-    : gaps.length
-      ? 'Missing term records need verification.'
-      : 'Meets the grade requirement in the recorded semesters; other criteria pending.';
-  return o;
-}
 
 // =====================================================================================
 // 8. PREDICTIVE ANALYTICS - basic statistics, no AI or machine learning.
