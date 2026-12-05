@@ -790,7 +790,8 @@ BEGIN
     RAISE EXCEPTION 'STOP: could not take the integrity fingerprints.';
   END IF;
   SELECT string_agg(s.student_number, ', ') INTO v_list FROM students s
-   WHERE s.year_level = 4 AND s.student_number LIKE 'DEMO-%'
+   WHERE s.year_level = 4 AND left(s.student_number COLLATE "C", 5) = 'DEMO-'   -- = LIKE 'DEMO-%'; COLLATE "C": works with a
+                                                                             -- nondeterministic collation (Supabase aei_ci)
      AND NOT EXISTS (SELECT 1 FROM aei_t7_students p WHERE p.student_number = s.student_number);
   IF v_list IS NOT NULL THEN RAISE EXCEPTION 'STOP: 4th-year demo students not in this plan: %', v_list; END IF;
 
@@ -1003,7 +1004,7 @@ SELECT s.program,
 --    SELECT s.program, s.student_number, s.last_name, count(r.record_id) AS records, sum(r.units) AS units,
 --           count(r.record_id) FILTER (WHERE t.term_code = 'T7') AS t7
 --      FROM students s LEFT JOIN subject_records r ON r.student_id = s.student_id LEFT JOIN academic_terms t ON t.term_id = r.term_id
---     WHERE s.year_level = 4 AND s.student_number LIKE 'DEMO-%' GROUP BY 1, 2, 3 ORDER BY 1, 2;
+--     WHERE s.year_level = 4 AND left(s.student_number COLLATE "C", 5) = 'DEMO-' GROUP BY 1, 2, 3 ORDER BY 1, 2;
 -- D. Marketing subjects in BSBA-OM. Expected 77
 --    SELECT count(*) FROM subject_records r JOIN students s ON s.student_id = r.student_id
 --     WHERE s.program = 'BSBA-OM' AND r.subject_code IN ('BAPRMM1','BAPRMM2','BAPRMM3','BAPRMM4','BAPRMM6','BAPRMM7','BAPRMM8','BAEL105','BAEL106','BAEL107');
