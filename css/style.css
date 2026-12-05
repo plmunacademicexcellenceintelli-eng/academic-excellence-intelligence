@@ -453,43 +453,51 @@ details>summary{cursor:pointer}
 .trend-menu .dropdown-item{display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 12px 6px 34px}
 .trend-menu .form-check-input{margin:0 0 0 -22px}
 .trend-menu .dropdown-item:active{background:var(--ivory,#F7F4EC);color:inherit}
-/* Loading indicators (js/loader.js). Spinners: UI Ball LDRS <l-ring-2> (js/vendor/ldrs); page bar: plain CSS.
+/* Loading indicators (js/loader.js; animations: UI Ball LDRS web components in js/vendor/ldrs).
    PLMun design: navy #14213D, cream #F8F5EE, gold #B39661, official seal assets/plmun-logo.png.
-   With "reduce motion" the global rule at the top of this file stops every animation (still ring, still bar). */
-l-ring-2{display:inline-flex}
+   With "reduce motion" the global rule at the top of this file stops every CSS animation; the LDRS elements are
+   swapped for still versions by js/loader.js (their animation runs inside their own shadow DOM). */
+l-ring-2,l-line-wobble{display:inline-flex}
 .aei-btn-busy{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .aei-still-ring{display:inline-block;flex-shrink:0;border-style:solid;border-color:currentColor;border-radius:50%;opacity:.55;border-right-color:transparent}
 
-/* Branded screen: seal in a white disc, thin gold ring around it, status text, application and university names */
-.aei-brand{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--navy-900,#14213D)}
-.aei-brand-overlay{position:fixed;inset:0;z-index:2100;background:var(--ivory,#F8F5EE);animation:aei-fade-in .22s ease-out both}
-.aei-brand-mark{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;margin-bottom:22px}
-.aei-brand-mark img{width:96px;height:96px;object-fit:contain;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(179,150,97,.35),0 6px 18px rgba(20,33,61,.10);image-rendering:auto}
-.aei-brand-ring,.aei-brand-still{position:absolute;inset:0}
-.aei-brand-still{border:2px solid rgba(179,150,97,.55);border-radius:50%}
-.aei-brand-text{margin:0 0 6px;font-family:var(--serif,Georgia,serif);font-size:1.15rem;font-weight:600;letter-spacing:.01em;color:var(--navy-900,#14213D)}
-.aei-brand-app{margin:0 0 2px;font-size:.72rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink,#7A5F2E)}
-.aei-brand-school{margin:0;font-size:.8rem;color:var(--muted,#6C6A64)}
-.aei-brand-text,.aei-brand-app,.aei-brand-school{animation:aei-rise .35s ease-out both}
-.aei-brand-app{animation-delay:.05s}.aei-brand-school{animation-delay:.1s}
+/* Branded screen (sign-in, sign-out, first load of a page): the seal is the main element; around it a soft gold
+   halo slowly breathes outwards (two hairline circles, staggered). Sizes follow the screen: --aei-seal is
+   60 px on small phones and at most 84 px on tablets, laptops and desktops; the image keeps its 1:1 ratio. */
+.aei-brand{--aei-seal:clamp(60px,16vmin,84px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:clamp(20px,5vmin,40px) 20px;color:var(--navy-900,#14213D);max-width:100%}
+.aei-brand-overlay{position:fixed;inset:0;z-index:2100;overflow:hidden;background:var(--ivory,#F8F5EE);animation:aei-fade-in .22s ease-out both}
+.aei-brand-overlay::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 44%,rgba(179,150,97,.10),rgba(179,150,97,0) 42%)}
+.aei-brand>*{position:relative}
+.aei-brand-mark{position:relative;width:var(--aei-seal);height:var(--aei-seal);margin:0 0 clamp(20px,3.4vh,30px);flex:none}
+.aei-brand-mark img{position:relative;z-index:1;display:block;width:100%;height:100%;aspect-ratio:1/1;object-fit:contain;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(179,150,97,.38),0 4px 14px rgba(20,33,61,.09)}
+.aei-brand-mark::before,.aei-brand-mark::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(179,150,97,.55);opacity:.35;pointer-events:none;animation:aei-halo 3.6s cubic-bezier(.25,.6,.3,1) infinite}
+.aei-brand-mark::after{border-color:rgba(20,33,61,.28);animation-delay:1.8s}
+.aei-brand-static .aei-brand-mark::before,.aei-brand-static .aei-brand-mark::after{animation:none}
+.aei-brand-static .aei-brand-mark::after{display:none}
+@keyframes aei-halo{0%{transform:scale(.94);opacity:0}25%{opacity:.75}100%{transform:scale(1.32);opacity:0}}
+.aei-brand-text{margin:0;max-width:26ch;font-family:var(--serif,Georgia,serif);font-size:clamp(.98rem,.92rem + .25vw,1.08rem);font-weight:600;line-height:1.35;color:var(--navy-900,#14213D);text-wrap:balance}
+.aei-brand-rule{display:block;width:28px;height:1px;margin:clamp(10px,1.6vh,14px) auto;background:rgba(179,150,97,.7)}
+.aei-brand-app{margin:0 0 3px;max-width:30ch;font-size:.78rem;font-weight:600;letter-spacing:.04em;line-height:1.35;color:var(--gold-ink,#7A5F2E);text-wrap:balance}
+.aei-brand-school{margin:0;max-width:34ch;font-size:.72rem;line-height:1.4;letter-spacing:.01em;color:var(--muted,#6C6A64);text-wrap:balance}
+.aei-brand-text,.aei-brand-rule,.aei-brand-app,.aei-brand-school{animation:aei-rise .4s ease-out both}
+.aei-brand-rule,.aei-brand-app{animation-delay:.06s}.aei-brand-school{animation-delay:.12s}
 @keyframes aei-fade-in{from{opacity:0}to{opacity:1}}
 @keyframes aei-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* First load of a portal page (includes/layout.php). js/loader.js adds .is-shown only if loading takes longer than
-   ~0.35 s, so fast pages never flash it. After a menu click (.aei-boot--nav) only the slim top bar shows; the
+   ~0.35 s, so fast pages never flash it. After a menu click (.aei-boot--nav) only the gold LDRS top bar shows; the
    branded screen follows only if the page needs more than ~2.5 s. (A timer, so it also works with reduced motion.) */
-.aei-boot{min-height:100vh;background:var(--ivory,#F8F5EE);display:flex;align-items:center;justify-content:center}
+.aei-boot{min-height:100vh;min-height:100dvh;background:var(--ivory,#F8F5EE);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .aei-boot>.aei-brand{opacity:0}
 .aei-boot.is-shown>.aei-brand{opacity:1;animation:aei-fade-in .3s ease-out both}
 .aei-boot--nav{background:var(--bg,#F1F0EC)}
 .aei-boot-error{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:340px}
 .aei-boot-error span{font-size:.88rem;color:var(--muted,#6C6A64)}
 
-/* Module navigation: thin navy track with a gold-to-navy segment sliding across */
-#aei-topbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:2000;overflow:hidden;pointer-events:none;background:rgba(20,33,61,.16)}
-#aei-topbar span{position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:0 2px 2px 0;background:linear-gradient(90deg,rgba(179,150,97,0),#B39661 45%,#14213D);animation:aei-bar 1.25s cubic-bezier(.45,.05,.35,1) infinite}
-@keyframes aei-bar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
-@media (prefers-reduced-motion:reduce){#aei-topbar span{transform:none;width:60%}.aei-still-ring{opacity:.7}}
+/* Module navigation: thin gold LDRS line-wobble bar at the top (as in commit 77e3ece) */
+#aei-topbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:2000;overflow:hidden;pointer-events:none;display:flex}
+#aei-topbar .aei-still-bar{display:block;width:100%;height:3px;background:var(--gold,#B39661);opacity:.7}
+@media (prefers-reduced-motion:reduce){.aei-still-ring{opacity:.7}}
 
 /* Burger menu: smooth, immediate sidebar movement (no loader) */
 #side{transition:width .24s cubic-bezier(.4,0,.2,1),transform .24s cubic-bezier(.4,0,.2,1)}
