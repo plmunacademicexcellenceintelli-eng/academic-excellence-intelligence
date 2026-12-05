@@ -26,13 +26,16 @@
 -- SAFETY
 --   * One transaction. A PREFLIGHT check stops the script before anything is changed unless ALL of these hold:
 --     no backup table from an earlier run exists; exactly one student DEMO-23-1101 (Robles, Oliver), program BACOM
---     or BSIT; exactly 33 subject records totalling 95 units with GWA 1.09; exactly 6 activities, each of the five
+--     or BSIT; exactly 33 subject records totalling 95 units with GWA 1.09, all Academic, not test, no empty
+--     type / test flag / units / grade; exactly 6 activities, each of the five
 --     old titles exactly once and "Relief Packing Volunteer" once, none of the new titles yet; the five categories
 --     exist in activity_categories; terms T1-T6 exist; the needed columns exist.
 --   * A FINAL CHECK before COMMIT stops the script (everything is rolled back) unless: exactly 39 records,
 --     113 units, all identical to the planned BSIT list, GWA 1.09; program BSIT; the same 6 activities with only
 --     the intended changes; the backups hold 33 records and 6 activities; and every other student's rows, every
 --     other activity and every account are byte-for-byte unchanged (md5 fingerprints taken at the start).
+--   * NULL-safe: every check treats an empty (NULL) value as a failure (IS DISTINCT FROM, NOT EXISTS), so a NULL
+--     can never let a check pass by accident.
 --   * Running it a second time stops at the preflight ("backup table already exists"); nothing changes.
 --   * Supabase: the backup tables get Row Level Security turned on with no policy, and anon/authenticated access
 --     revoked, so they are not readable through the Supabase Data API.
@@ -142,9 +145,9 @@ CREATE TEMP TABLE aei_oliver_guard ON COMMIT DROP AS
 SELECT (SELECT md5(coalesce(string_agg(to_jsonb(s)::text, '|' ORDER BY s.student_id), ''))
           FROM students s WHERE s.student_number <> 'DEMO-23-1101') AS other_students,
        (SELECT md5(coalesce(string_agg(to_jsonb(r)::text, '|' ORDER BY r.record_id), ''))
-          FROM subject_records r WHERE r.student_id NOT IN (SELECT student_id FROM students WHERE student_number = 'DEMO-23-1101')) AS other_records,
+          FROM subject_records r WHERE NOT EXISTS (SELECT 1 FROM students o WHERE o.student_number = 'DEMO-23-1101' AND o.student_id = r.student_id)) AS other_records,
        (SELECT md5(coalesce(string_agg(to_jsonb(a)::text, '|' ORDER BY a.activity_id), ''))
-          FROM activities a WHERE a.student_id NOT IN (SELECT student_id FROM students WHERE student_number = 'DEMO-23-1101')) AS other_activities,
+          FROM activities a WHERE NOT EXISTS (SELECT 1 FROM students o WHERE o.student_number = 'DEMO-23-1101' AND o.student_id = a.student_id)) AS other_activities,
        (SELECT md5(coalesce(string_agg(to_jsonb(u)::text, '|' ORDER BY u.user_id), '')) FROM users u) AS all_users,
        (SELECT to_jsonb(s) - 'program' - 'updated_at' FROM students s WHERE s.student_number = 'DEMO-23-1101') AS oliver_row;
 
@@ -163,18 +166,19 @@ BEGIN
   SELECT student_id, program INTO v_sid, v_prog FROM students
    WHERE student_number = 'DEMO-23-1101' AND last_name = 'Robles' AND first_name = 'Oliver';
   IF v_sid IS NULL THEN RAISE EXCEPTION 'STOP: DEMO-23-1101 is not Robles, Oliver.'; END IF;
-  IF v_prog NOT IN ('BACOM', 'BSIT') THEN RAISE EXCEPTION 'STOP: unexpected program % (expected BACOM, or BSIT after the earlier program-only update).', v_prog; END IF;
+  IF v_prog IS NULL OR v_prog NOT IN ('BACOM', 'BSIT') THEN RAISE EXCEPTION 'STOP: unexpected program % (expected BACOM, or BSIT after the earlier program-only update).', v_prog; END IF;
 
+  IF EXISTS (SELECT 1 FROM subject_records WHERE student_id = v_sid
+              AND (is_test IS DISTINCT FROM 0 OR subject_type IS DISTINCT FROM 'Academic' OR units IS NULL OR grade IS NULL)) THEN
+    RAISE EXCEPTION 'STOP: some of his records are test or NSTP records, or have an empty type, test flag, units or grade; review them first.';
+  END IF;
   SELECT count(*), coalesce(sum(units), 0), round(sum(units * grade) / nullif(sum(units), 0), 2)
     INTO v_n, v_units, v_gwa FROM subject_records WHERE student_id = v_sid;
   IF v_n = 39 AND v_units = 113 THEN
     RAISE EXCEPTION 'STOP: he already has 39 records / 113 units: the conversion seems to be done already. Nothing changed.';
   END IF;
-  IF v_n <> 33 OR v_units <> 95 OR v_gwa <> 1.09 THEN
+  IF v_n <> 33 OR v_units <> 95 OR v_gwa IS DISTINCT FROM 1.09 THEN
     RAISE EXCEPTION 'STOP: expected his original 33 records / 95 units / GWA 1.09, found % / % / %.', v_n, v_units, v_gwa;
-  END IF;
-  IF EXISTS (SELECT 1 FROM subject_records WHERE student_id = v_sid AND (is_test <> 0 OR subject_type <> 'Academic')) THEN
-    RAISE EXCEPTION 'STOP: some of his records are test or NSTP records; review them first.';
   END IF;
 
   SELECT count(*) INTO v_cnt FROM activities WHERE student_id = v_sid;
@@ -249,7 +253,7 @@ BEGIN
 
   SELECT count(*), coalesce(sum(units), 0) INTO v_n, v_units FROM subject_records WHERE student_id = v_sid;
   SELECT round(sum(units * grade) / nullif(sum(units), 0), 2) INTO v_gwa
-    FROM subject_records WHERE student_id = v_sid AND is_test = 0 AND subject_type <> 'NSTP';
+    FROM subject_records WHERE student_id = v_sid AND coalesce(is_test, 0) = 0 AND coalesce(subject_type, 'Academic') <> 'NSTP';
   IF v_n <> 39 OR v_units <> 113 OR v_gwa IS DISTINCT FROM 1.09 THEN
     RAISE EXCEPTION 'STOP (rolled back): expected 39 records / 113 units / GWA 1.09, got % / % / %.', v_n, v_units, v_gwa;
   END IF;
@@ -281,11 +285,11 @@ BEGIN
 
   -- nothing else changed
   SELECT * INTO g FROM aei_oliver_guard;
-  IF g.other_students <> (SELECT md5(coalesce(string_agg(to_jsonb(s)::text, '|' ORDER BY s.student_id), '')) FROM students s WHERE s.student_number <> 'DEMO-23-1101')
-     OR g.other_records <> (SELECT md5(coalesce(string_agg(to_jsonb(r)::text, '|' ORDER BY r.record_id), '')) FROM subject_records r WHERE r.student_id <> v_sid)
-     OR g.other_activities <> (SELECT md5(coalesce(string_agg(to_jsonb(a)::text, '|' ORDER BY a.activity_id), '')) FROM activities a WHERE a.student_id <> v_sid)
-     OR g.all_users <> (SELECT md5(coalesce(string_agg(to_jsonb(u)::text, '|' ORDER BY u.user_id), '')) FROM users u)
-     OR g.oliver_row <> (SELECT to_jsonb(s) - 'program' - 'updated_at' FROM students s WHERE s.student_id = v_sid) THEN
+  IF g.other_students IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(s)::text, '|' ORDER BY s.student_id), '')) FROM students s WHERE s.student_number <> 'DEMO-23-1101')
+     OR g.other_records IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(r)::text, '|' ORDER BY r.record_id), '')) FROM subject_records r WHERE r.student_id <> v_sid)
+     OR g.other_activities IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(a)::text, '|' ORDER BY a.activity_id), '')) FROM activities a WHERE a.student_id <> v_sid)
+     OR g.all_users IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(u)::text, '|' ORDER BY u.user_id), '')) FROM users u)
+     OR g.oliver_row IS DISTINCT FROM (SELECT to_jsonb(s) - 'program' - 'updated_at' FROM students s WHERE s.student_id = v_sid) THEN
     RAISE EXCEPTION 'STOP (rolled back): data outside the intended change differs.';
   END IF;
 END $$;
@@ -297,10 +301,10 @@ SELECT s.student_number, s.program,
        (SELECT count(*) FROM subject_records r WHERE r.student_id = s.student_id) AS subject_records,
        (SELECT sum(units) FROM subject_records r WHERE r.student_id = s.student_id) AS units,
        (SELECT round(sum(units * grade) / sum(units), 2) FROM subject_records r
-         WHERE r.student_id = s.student_id AND r.is_test = 0 AND r.subject_type <> 'NSTP') AS gwa,
+         WHERE r.student_id = s.student_id AND coalesce(r.is_test, 0) = 0 AND coalesce(r.subject_type, 'Academic') <> 'NSTP') AS gwa,
        (SELECT count(*) FROM activities a WHERE a.student_id = s.student_id) AS activities,
        (SELECT count(*) FROM activities a JOIN aei_bak_202612_oliver_activities b ON b.activity_id = a.activity_id
-         WHERE a.title <> b.title) AS activities_changed,
+         WHERE a.title IS DISTINCT FROM b.title) AS activities_changed,
        (SELECT count(*) FROM aei_bak_202612_oliver_records) AS backup_records,
        (SELECT count(*) FROM aei_bak_202612_oliver_activities) AS backup_activities
   FROM students s WHERE s.student_number = 'DEMO-23-1101';
