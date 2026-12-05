@@ -1,0 +1,19 @@
+# Files that must never be copied into the Docker image (and so can never be served by the web server).
+# The application does not need any of them at runtime.
+
+# Version control and Docker build files
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+
+# Real settings and secrets: on Render the database settings come from environment variables
+config/config.php
+.env
+.env.*
+
+# Documentation, database scripts and the project preview site (not part of the running application)
+*.md
+database/
+docs/
