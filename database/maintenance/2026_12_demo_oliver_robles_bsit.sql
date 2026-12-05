@@ -27,13 +27,15 @@
 --   * One transaction. A PREFLIGHT check stops the script before anything is changed unless ALL of these hold:
 --     no backup table from an earlier run exists; exactly one student DEMO-23-1101 (Robles, Oliver), program BACOM
 --     or BSIT; exactly 33 subject records totalling 95 units with GWA 1.09, all Academic, not test, no empty
---     type / test flag / units / grade; exactly 6 activities, each of the five
---     old titles exactly once and "Relief Packing Volunteer" once, none of the new titles yet; the five categories
---     exist in activity_categories; terms T1-T6 exist; the needed columns exist.
---   * A FINAL CHECK before COMMIT stops the script (everything is rolled back) unless: exactly 39 records,
---     113 units, all identical to the planned BSIT list, GWA 1.09; program BSIT; the same 6 activities with only
---     the intended changes; the backups hold 33 records and 6 activities; and every other student's rows, every
---     other activity and every account are byte-for-byte unchanged (md5 fingerprints taken at the start).
+--     type / test flag / units / grade; exactly 6 activities, each of the five old titles exactly once and
+--     "Relief Packing Volunteer" once, none of the new titles yet; the five categories exist in
+--     activity_categories; terms T1-T6 exist; the needed columns exist; the planned list is 39 distinct subjects.
+--   * A FINAL CHECK before COMMIT stops the script (everything is rolled back) unless: his records equal the 39
+--     planned BSIT records exactly (two-way EXCEPT ALL: none missing, none extra or duplicated), 113 units,
+--     GWA 1.09; program BSIT; the same 6 activities with only the intended changes; the backups hold 33 records
+--     and 6 activities; every other student, every other subject record, every other activity and every account
+--     is byte-for-byte unchanged and every table keeps its row count (md5 fingerprints and counts taken at the
+--     start by the same function; rows with an empty student_id or student_number are included, never skipped).
 --   * NULL-safe: every check treats an empty (NULL) value as a failure (IS DISTINCT FROM, NOT EXISTS), so a NULL
 --     can never let a check pass by accident.
 --   * Running it a second time stops at the preflight ("backup table already exists"); nothing changes.
@@ -140,16 +142,28 @@ INSERT INTO aei_oliver_acts VALUES
   ('Media Literacy Seminar',                 'Cybersecurity Awareness Seminar',           'Seminar and Training',    'Cybersecurity Awareness Seminar'),
   ('Secretary, College Student Publication', 'Secretary, Web Development Circle',         'Leadership',              'Web Development Circle');
 
--- 0c. Fingerprints of everything this script must NOT change (compared again before COMMIT)
+-- 0c. Fingerprints of everything this script must NOT change. One temporary function computes them, so the start
+--     and the final check use exactly the same rules. Rows are excluded only by Oliver's student_id, with
+--     IS DISTINCT FROM: rows with an empty (NULL) student_id or student_number are always included. Row counts
+--     of the whole tables are kept as well, so no row can disappear or appear unnoticed.
+CREATE FUNCTION pg_temp.aei_oliver_fingerprint(p_oliver INTEGER)
+RETURNS TABLE (other_students TEXT, other_records TEXT, other_activities TEXT, all_users TEXT,
+               n_students BIGINT, n_records BIGINT, n_activities BIGINT, n_users BIGINT)
+LANGUAGE sql STABLE AS $f$
+  SELECT (SELECT md5(coalesce(string_agg(to_jsonb(s)::text, '|' ORDER BY s.student_id, to_jsonb(s)::text), ''))
+            FROM students s WHERE s.student_id IS DISTINCT FROM p_oliver),
+         (SELECT md5(coalesce(string_agg(to_jsonb(r)::text, '|' ORDER BY r.record_id, to_jsonb(r)::text), ''))
+            FROM subject_records r WHERE r.student_id IS DISTINCT FROM p_oliver),
+         (SELECT md5(coalesce(string_agg(to_jsonb(a)::text, '|' ORDER BY a.activity_id, to_jsonb(a)::text), ''))
+            FROM activities a WHERE a.student_id IS DISTINCT FROM p_oliver),
+         (SELECT md5(coalesce(string_agg(to_jsonb(u)::text, '|' ORDER BY u.user_id, to_jsonb(u)::text), '')) FROM users u),
+         (SELECT count(*) FROM students), (SELECT count(*) FROM subject_records),
+         (SELECT count(*) FROM activities), (SELECT count(*) FROM users)
+$f$;
 CREATE TEMP TABLE aei_oliver_guard ON COMMIT DROP AS
-SELECT (SELECT md5(coalesce(string_agg(to_jsonb(s)::text, '|' ORDER BY s.student_id), ''))
-          FROM students s WHERE s.student_number <> 'DEMO-23-1101') AS other_students,
-       (SELECT md5(coalesce(string_agg(to_jsonb(r)::text, '|' ORDER BY r.record_id), ''))
-          FROM subject_records r WHERE NOT EXISTS (SELECT 1 FROM students o WHERE o.student_number = 'DEMO-23-1101' AND o.student_id = r.student_id)) AS other_records,
-       (SELECT md5(coalesce(string_agg(to_jsonb(a)::text, '|' ORDER BY a.activity_id), ''))
-          FROM activities a WHERE NOT EXISTS (SELECT 1 FROM students o WHERE o.student_number = 'DEMO-23-1101' AND o.student_id = a.student_id)) AS other_activities,
-       (SELECT md5(coalesce(string_agg(to_jsonb(u)::text, '|' ORDER BY u.user_id), '')) FROM users u) AS all_users,
-       (SELECT to_jsonb(s) - 'program' - 'updated_at' FROM students s WHERE s.student_number = 'DEMO-23-1101') AS oliver_row;
+SELECT o.student_id AS oliver_id, to_jsonb(o) - 'program' - 'updated_at' AS oliver_row, f.*
+  FROM students o CROSS JOIN LATERAL pg_temp.aei_oliver_fingerprint(o.student_id) f
+ WHERE o.student_number = 'DEMO-23-1101';
 
 -- 1. PREFLIGHT: stop (nothing changed) unless the database is exactly in the expected state
 DO $$
@@ -166,6 +180,13 @@ BEGIN
   SELECT student_id, program INTO v_sid, v_prog FROM students
    WHERE student_number = 'DEMO-23-1101' AND last_name = 'Robles' AND first_name = 'Oliver';
   IF v_sid IS NULL THEN RAISE EXCEPTION 'STOP: DEMO-23-1101 is not Robles, Oliver.'; END IF;
+  IF (SELECT count(*) FROM aei_oliver_guard) <> 1 OR (SELECT oliver_id FROM aei_oliver_guard) IS DISTINCT FROM v_sid THEN
+    RAISE EXCEPTION 'STOP: could not take the integrity fingerprints for DEMO-23-1101.';
+  END IF;
+  IF (SELECT count(*) FROM aei_oliver_bsit) <> 39 OR (SELECT count(DISTINCT subject_code) FROM aei_oliver_bsit) <> 39
+     OR (SELECT sum(units) FROM aei_oliver_bsit) <> 113 THEN
+    RAISE EXCEPTION 'STOP: the planned BSIT list is not 39 distinct subjects / 113 units.';
+  END IF;
   IF v_prog IS NULL OR v_prog NOT IN ('BACOM', 'BSIT') THEN RAISE EXCEPTION 'STOP: unexpected program % (expected BACOM, or BSIT after the earlier program-only update).', v_prog; END IF;
 
   IF EXISTS (SELECT 1 FROM subject_records WHERE student_id = v_sid
@@ -246,7 +267,8 @@ UPDATE students SET program = 'BSIT', updated_at = CURRENT_TIMESTAMP WHERE stude
 -- 6. FINAL CHECK: any failure raises an error, so COMMIT below becomes a rollback and nothing is saved
 DO $$
 DECLARE
-  v_sid INTEGER; v_n INTEGER; v_units INTEGER; v_gwa NUMERIC; v_cnt INTEGER; g aei_oliver_guard%ROWTYPE;
+  v_sid INTEGER; v_n INTEGER; v_units INTEGER; v_gwa NUMERIC; v_cnt INTEGER; v_extra BIGINT; v_missing BIGINT;
+  g aei_oliver_guard%ROWTYPE; f RECORD;
 BEGIN
   SELECT student_id INTO v_sid FROM students WHERE student_number = 'DEMO-23-1101' AND program = 'BSIT';
   IF v_sid IS NULL THEN RAISE EXCEPTION 'STOP (rolled back): program is not BSIT.'; END IF;
@@ -257,11 +279,23 @@ BEGIN
   IF v_n <> 39 OR v_units <> 113 OR v_gwa IS DISTINCT FROM 1.09 THEN
     RAISE EXCEPTION 'STOP (rolled back): expected 39 records / 113 units / GWA 1.09, got % / % / %.', v_n, v_units, v_gwa;
   END IF;
-  SELECT count(*) INTO v_cnt FROM subject_records r JOIN academic_terms t ON t.term_id = r.term_id
-    JOIN aei_oliver_bsit b ON b.term_code = t.term_code AND b.subject_code = r.subject_code AND b.subject_title = r.subject_title
-                          AND b.units = r.units AND b.grade = r.grade
-   WHERE r.student_id = v_sid AND r.is_test = 0 AND r.subject_type = 'Academic' AND r.remarks = 'Passed';
-  IF v_cnt <> 39 THEN RAISE EXCEPTION 'STOP (rolled back): only % of 39 records match the planned BSIT list.', v_cnt; END IF;
+  -- exact comparison, both directions, counting duplicates (EXCEPT ALL; NULLs compare as equal here, so a NULL
+  -- anywhere shows up as a difference against the planned non-NULL values)
+  SELECT count(*) INTO v_extra FROM (
+    SELECT t.term_code::text, r.subject_code::text, r.subject_title::text, r.subject_type::text, r.units::int, r.grade::numeric, r.remarks::text, r.is_test::int
+      FROM subject_records r LEFT JOIN academic_terms t ON t.term_id = r.term_id WHERE r.student_id = v_sid
+    EXCEPT ALL
+    SELECT b.term_code::text, b.subject_code::text, b.subject_title::text, 'Academic', b.units::int, b.grade::numeric, 'Passed', 0
+      FROM aei_oliver_bsit b) x;
+  SELECT count(*) INTO v_missing FROM (
+    SELECT b.term_code::text, b.subject_code::text, b.subject_title::text, 'Academic', b.units::int, b.grade::numeric, 'Passed', 0
+      FROM aei_oliver_bsit b
+    EXCEPT ALL
+    SELECT t.term_code::text, r.subject_code::text, r.subject_title::text, r.subject_type::text, r.units::int, r.grade::numeric, r.remarks::text, r.is_test::int
+      FROM subject_records r LEFT JOIN academic_terms t ON t.term_id = r.term_id WHERE r.student_id = v_sid) y;
+  IF v_extra <> 0 OR v_missing <> 0 THEN
+    RAISE EXCEPTION 'STOP (rolled back): his records differ from the 39 planned BSIT records (% unexpected or duplicate, % missing).', v_extra, v_missing;
+  END IF;
 
   IF (SELECT count(*) FROM aei_bak_202612_oliver_records) <> 33 OR (SELECT coalesce(sum(units), 0) FROM aei_bak_202612_oliver_records) <> 95
      OR (SELECT count(*) FROM aei_bak_202612_oliver_activities) <> 6 OR (SELECT count(*) FROM aei_bak_202612_oliver_student) <> 1 THEN
@@ -283,16 +317,20 @@ BEGIN
    WHERE to_jsonb(a) = to_jsonb(b) AND a.title = 'Relief Packing Volunteer';
   IF v_cnt <> 1 THEN RAISE EXCEPTION 'STOP (rolled back): "Relief Packing Volunteer" was changed.'; END IF;
 
-  -- nothing else changed
+  -- nothing else changed (same function as at the start; totals: records +6 = 33 removed, 39 added)
   SELECT * INTO g FROM aei_oliver_guard;
-  IF g.other_students IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(s)::text, '|' ORDER BY s.student_id), '')) FROM students s WHERE s.student_number <> 'DEMO-23-1101')
-     OR g.other_records IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(r)::text, '|' ORDER BY r.record_id), '')) FROM subject_records r WHERE r.student_id <> v_sid)
-     OR g.other_activities IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(a)::text, '|' ORDER BY a.activity_id), '')) FROM activities a WHERE a.student_id <> v_sid)
-     OR g.all_users IS DISTINCT FROM (SELECT md5(coalesce(string_agg(to_jsonb(u)::text, '|' ORDER BY u.user_id), '')) FROM users u)
+  SELECT * INTO f FROM pg_temp.aei_oliver_fingerprint(g.oliver_id);
+  IF v_sid IS DISTINCT FROM g.oliver_id
+     OR f.other_students IS DISTINCT FROM g.other_students OR f.other_records IS DISTINCT FROM g.other_records
+     OR f.other_activities IS DISTINCT FROM g.other_activities OR f.all_users IS DISTINCT FROM g.all_users
+     OR f.n_students IS DISTINCT FROM g.n_students OR f.n_records IS DISTINCT FROM g.n_records + 6
+     OR f.n_activities IS DISTINCT FROM g.n_activities OR f.n_users IS DISTINCT FROM g.n_users
      OR g.oliver_row IS DISTINCT FROM (SELECT to_jsonb(s) - 'program' - 'updated_at' FROM students s WHERE s.student_id = v_sid) THEN
     RAISE EXCEPTION 'STOP (rolled back): data outside the intended change differs.';
   END IF;
 END $$;
+
+DROP FUNCTION pg_temp.aei_oliver_fingerprint(INTEGER);
 
 COMMIT;
 
