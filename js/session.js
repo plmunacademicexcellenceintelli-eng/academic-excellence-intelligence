@@ -1,4 +1,4 @@
-// Phase 2 - session helpers for every protected page (loaded after js/app.js).
+// Session helpers for every protected page (loaded after js/app.js).
 // Security is enforced by PHP on the server; this file only improves the experience:
 //  - Log out: confirmation dialog, then a POST with the CSRF token to logout.php
 //  - Inactivity: activity on the page keeps the session alive; after the timeout the page reloads

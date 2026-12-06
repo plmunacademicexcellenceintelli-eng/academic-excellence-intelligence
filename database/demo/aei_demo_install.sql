@@ -10,14 +10,14 @@
 --   * Data: 62 fictional students: 13 in BACOM, 15 in BSIT and 14 in BSBA-OM (sections 5 and 8) and 5 each in
 --     BSCS, BSED-PE, BSED-MATH and BSPSY (section 10). 1119 + 715 subject records taken from the provided
 --     curriculum documents (4th-year students: T1-T7 complete; T8 is forecast-only and has no records), 111 + 59 co-curricular activities, 1 demo admin account and 6 + 4 demo student accounts
---     (see DEMO_ACCOUNTS.md).
+--     (demo passwords are not kept in this repository; ask the project owner).
 --     Every student number starts with DEMO-. No real PLMun student information is included.
 --   * Use: set 'name' => 'aei_demo' in config/config.php (db section). Set it back to 'aei_db' afterwards.
 --
 -- Import: phpMyAdmin > Import > choose this file > Go   (do not select a database first).
 -- Requires MariaDB 10.4+ (XAMPP) or MySQL 8.
 -- Contents: database/aei_schema.sql + database/migrations/phase3_module1.sql + the is_test column + the seven-term
--- mapping + demo data + database/migrations/2026_11_defense_update.sql + database/demo/aei_demo_activities.sql.
+-- mapping + demo data + database/migrations/2026_11_defense_update.sql + the demo co-curricular activities.
 -- =====================================================================================
 CREATE DATABASE `aei_demo` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `aei_demo`;
@@ -155,7 +155,7 @@ CREATE TABLE `login_attempts` (
 -- * Adds tables/columns only. Nothing is dropped; existing Admin and Student accounts are kept.
 -- * Safe to import again: every step checks whether it was already applied.
 -- * Works on MariaDB 10.4+ (XAMPP) and MySQL 8.
--- Fresh installation order: database/aei_schema.sql -> this file -> (optional) database/seeds/phase3_demo_data.sql
+-- Fresh installation order: database/aei_schema.sql -> this file
 -- =====================================================================================
 
 
@@ -312,7 +312,7 @@ VALUES ('2026_11_terms_relabel_and_add', 'Seven academic terms AY 2023-2024 1st 
 
 -- ======================== 5. Fictional demonstration data ========================
 START TRANSACTION;
--- Demo accounts (fictional). Passwords are stored only as bcrypt hashes; see DEMO_ACCOUNTS.md.
+-- Demo accounts (fictional). Passwords are stored only as bcrypt hashes (passwords are not kept in this repository).
 INSERT INTO users (user_id, role_id, username, password_hash, full_name, email, is_active, must_change_password, created_at, updated_at) VALUES
   (1, 1, 'demo.admin', '$2y$10$E7wXj4HrzfhA4Mx9PMJ1Cu4GdUc4JKlUP2Ziobhqcw.UPeU.rYNLW', 'Demo Administrator', NULL, 1, 0, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),
   (2, 2, 'DEMO-23-1101', '$2y$10$GxW/UEXvNqynVmf3qHa0QuEy7eNlRBl5zEfqivp5a4uiQbzWqrDVy', 'Oliver Robles', NULL, 1, 0, '2026-11-20 08:00:00', '2026-11-20 08:00:00'),

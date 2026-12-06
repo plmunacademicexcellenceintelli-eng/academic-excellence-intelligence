@@ -5,7 +5,7 @@
 -- * Adds tables/columns only. Nothing is dropped; existing Admin and Student accounts are kept.
 -- * Safe to import again: every step checks whether it was already applied.
 -- * Works on MariaDB 10.4+ (XAMPP) and MySQL 8.
--- Fresh installation order: database/aei_schema.sql -> this file -> (optional) database/seeds/phase3_demo_data.sql
+-- Fresh installation order: database/aei_schema.sql -> this file
 -- =====================================================================================
 
 USE `aei_db`;

@@ -4,7 +4,7 @@
  *
  *   C:\xampp\php\php.exe scripts\create_student.php STUDENT_NUMBER
  *
- * Phase 3: student records are created in Admin > Student Management (or by CSV import) first;
+ * Student records are created in Admin > Student Management (or by CSV import) first;
  * this script only creates the login for that record. (Admins can also do this in Settings > User Accounts.)
  * A temporary password is generated and shown ONCE; the student must change it at first sign-in.
  */

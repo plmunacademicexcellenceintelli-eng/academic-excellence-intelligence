@@ -9,3 +9,8 @@ config/config.php
 # Local tooling
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
+*.log
+*.bak
+download/

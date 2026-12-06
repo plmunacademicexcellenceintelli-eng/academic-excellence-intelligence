@@ -1,4 +1,4 @@
-// Phase 2 - Admin > Settings > User Accounts. Talks to api/accounts.php (Admin only; checked on the server).
+// Admin > Settings > User Accounts. Talks to api/accounts.php (Admin only; checked on the server).
 // Uses the shared helpers of js/app.js: $, esc, tbl, pill, modal, S.
 (function () {
   var B = window.AEI_BOOT, body = document.getElementById('accBody');
@@ -67,7 +67,7 @@
       .catch(function (e) { note('danger', esc(e.message)); });
   }
 
-  // Phase 3: the student record is created first in Student Management (Module 1); here the Admin only
+  // The student record is created first in Student Management (Module 1); here the Admin only
   // creates its sign-in account. Username = the student number; the server generates a temporary password.
   function createForm() {
     var free = S.filter(function (s) { return !s.hasAccount; });

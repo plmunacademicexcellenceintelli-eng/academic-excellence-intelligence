@@ -2,7 +2,7 @@
 -- AEI - DESIGNATED DEMO ACCOUNTS (aei_demo ONLY)
 --   admin.testing    administrator (in addition to demo.admin, which is not changed)
 --   student.testing  student, linked to the demo student DEMO-23-1201 (Kristine G. Galang, BSIT, 4th year)
--- The passwords are in database/demo/DEMO_ACCOUNTS.md. This file stores only their bcrypt hashes
+-- The passwords are not kept in this repository. This file stores only their bcrypt hashes
 -- (PHP password_hash, the same method the system uses for every account).
 --
 -- SAFETY

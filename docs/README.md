@@ -9,8 +9,7 @@ docs/
 ├── css/site.css               styles (AEI navy, ivory and champagne gold)
 ├── js/site.js                 menu, screenshot tabs, enlarge view
 ├── assets/aei-mark.svg        tab icon
-├── assets/screenshots/*.png   9 screenshot placeholders (replace these)
-└── .nojekyll                  tells GitHub Pages to serve the files as they are
+└── assets/screenshots/*.png   9 screenshot placeholders (replace these)
 ```
 
 ## Replace the screenshot placeholders

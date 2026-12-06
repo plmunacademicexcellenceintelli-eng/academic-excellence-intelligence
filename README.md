@@ -2,7 +2,7 @@
 **An Automated Student Performance Analytics and Achiever Identification System**
 Pamantasan ng Lungsod ng Muntinlupa · BSIT capstone project
 
-A PHP and MySQL web system for student academic records, honors screening, performance trends and co-curricular activities. It has an Admin side and a Student Portal.
+A PHP web system (MySQL/MariaDB on XAMPP, or PostgreSQL on Supabase when hosted on Render) for student academic records, honors screening, performance trends and co-curricular activities. It has an Admin side and a Student Portal.
 
 ## Requirements
 - PHP 8 and MySQL 8 or MariaDB 10.4+ (XAMPP works).
@@ -79,8 +79,10 @@ PostgreSQL versions of database updates are in `database\migrations\postgresql\`
 | `config/` | Configuration templates |
 | `Dockerfile`, `.dockerignore`, `docker/` | Docker image for Render and its Apache protection rules |
 | `database/` | Database structure, updates and demo data |
+| `database/maintenance/` | One-time data corrections: run only with the project owner's approval and after a backup |
+| `database/diagnostics/` | Read-only checks (SELECT only) |
 | `scripts/` | Command-line tools: create admin, create student, reset password |
-| `docs/` | Static project preview site for GitHub Pages |
+| `docs/` | Static project preview site for GitHub Pages (its screenshots are placeholders) |
 
 On the Docker / Render server, `config/`, `includes/` and `scripts/` are blocked from web access by `docker/apache-security.conf`, and `database/`, `docs/` and `.git` are not part of the image (see *Web access protection* above). **There is no `.htaccess` file**: on XAMPP and other Apache hosts these folders are not blocked, so use XAMPP only on your own computer and never upload `database/`, `docs/` or `config/config.php` to a public web host.
 
