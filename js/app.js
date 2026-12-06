@@ -2306,94 +2306,103 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           if (c2) c2.onclick = clear;
           bind();
         };
-        // By student: searchable student picker (student name or student number). The picker is drawn once; choosing a
-        // student redraws only the profile below it (#sp), which is the same profile as before.
+        // By student: browsable, searchable student list. With an empty search box every student is listed (sorted by
+        // name, one page at a time); typing filters the same list by student name or student number. Choosing a student
+        // redraws only the profile below (#sp), which is the same profile as before.
         const pickLabel = x => `${esc(x.name)} · ${esc(x.num || '—')} · ${esc(progShort(x.prog))}`;
         const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const spg = { page: 1, size: PAGE_SIZES[0] };   // student list pages (10 by default; size can be changed)
         const drawPicker = () => {
-          $('#v2').innerHTML = `<div class="panel d-flex flex-wrap gap-2 align-items-start"><div class=stu-pick><div class=stu-field><label class=visually-hidden for=ss>Find a student</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=ss type=search class=form-control placeholder="Search by student name or student number" autocomplete=off role=combobox aria-autocomplete=list aria-expanded=false aria-controls=ssl></div><div id=ssl class="dropdown-menu stu-menu" role=listbox aria-label="Matching students"></div></div><div id=sscur class="small text-muted mt-1" aria-live=polite></div></div><button id=add2 class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity for this student</button></div><div id=sp></div>`;
-          const inp = $('#ss'),
-            menu = $('#ssl'),
-            MAX = 50;
-          let hits = [],
-            hl = -1;
-          const close = () => {
-            menu.classList.remove('show');
-            inp.setAttribute('aria-expanded', 'false');
-            inp.removeAttribute('aria-activedescendant');
-            hl = -1;
+          $('#v2').innerHTML = `<div class="panel stu-pick"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2"><div class=stu-find><label class=visually-hidden for=ss>Search students</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=ss type=search class=form-control placeholder="Search by student name or student number" autocomplete=off aria-controls=ssl aria-describedby=ssn></div></div><button id=add2 class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity for this student</button></div><div class="d-flex flex-wrap justify-content-between gap-2 small mb-2"><span id=ssn class=text-muted aria-live=polite></span><span id=sscur class=text-muted></span></div><div id=ssl class=stu-grid role=listbox aria-label=Students></div><div id=sspg></div></div><div id=sp></div>`;
+          const inp = $('#ss');
+          // the page that contains the current student (when the list is not filtered)
+          const sorted = () => [...S].sort((a, b) => a.name.localeCompare(b.name));
+          const at = sorted().findIndex(x => x.id == cur);
+          if (at >= 0) spg.page = Math.floor(at / spg.size) + 1;
+          inp.oninput = () => {
+            spg.page = 1;
+            drawList2();
           };
-          const mark = i => {
-            hl = i;
-            $$('#ssl [role=option]').forEach((o, k) => {
-              o.classList.toggle('hl', k == i);
-              o.setAttribute('aria-selected', k == i);
-            });
-            const o = $('#sso' + i);
-            if (o) {
-              inp.setAttribute('aria-activedescendant', o.id);
-              o.scrollIntoView({ block: 'nearest' });
-            } else inp.removeAttribute('aria-activedescendant');
-          };
-          const open = () => {
-            const raw = inp.value.trim(),
-              q = raw.toLowerCase(),
-              nq = norm(raw);
-            if (!q) {
-              hits = [];
-              menu.innerHTML = '<div class="dropdown-item-text small text-muted">Type a student name or student number to search.</div>';
-            } else {
-              const all = S.filter(
-                x =>
-                  x.name.toLowerCase().includes(q) ||
-                  `${x.first || ''} ${x.middle || ''} ${x.last || ''}`.toLowerCase().replace(/\s+/g, ' ').includes(q) ||
-                  `${x.first || ''} ${x.last || ''}`.toLowerCase().includes(q) ||
-                  (nq !== '' && norm(x.num).includes(nq))
-              ).sort((a, b) => a.name.localeCompare(b.name));
-              hits = all.slice(0, MAX);
-              menu.innerHTML = !all.length
-                ? `<div class="dropdown-item-text small text-muted">No students match “${esc(raw)}”. Check the spelling or the student number.</div>`
-                : hits
-                    .map(
-                      (x, i) =>
-                        `<button type=button tabindex=-1 class="dropdown-item stu-opt${x.id == cur ? ' cur' : ''}" id=sso${i} role=option aria-selected=false data-s=${x.id}><b>${esc(x.name)}</b><small>${esc(x.num || '—')} · ${esc(progShort(x.prog))} · ${yearLabel(x.yr)}${x.id == cur ? ' · shown now' : ''}</small></button>`
-                    )
-                    .join('') +
-                  (all.length > MAX ? `<div class="dropdown-item-text small text-muted">Showing ${MAX} of ${all.length} matches. Type more to narrow the list.</div>` : '');
-            }
-            menu.classList.add('show');
-            inp.setAttribute('aria-expanded', 'true');
-            mark(hits.length == 1 ? 0 : -1);
-          };
-          const choose = id => {
-            cur = id;
-            inp.value = '';
-            close();
-            drawProfile();
-          };
-          inp.oninput = open;
-          inp.onfocus = open;
-          inp.onblur = () => setTimeout(close, 150);
           inp.onkeydown = e => {
-            if (e.key == 'ArrowDown' || e.key == 'ArrowUp') {
-              e.preventDefault();
-              if (!menu.classList.contains('show')) open();
-              if (hits.length) mark(e.key == 'ArrowDown' ? (hl + 1) % hits.length : (hl <= 0 ? hits.length : hl) - 1);
+            if (e.key == 'ArrowDown') {
+              const o = $('#ssl [data-s]');
+              if (o) {
+                e.preventDefault();
+                o.focus();
+              }
             } else if (e.key == 'Enter') {
               e.preventDefault();
-              if (hl >= 0 && hits[hl]) choose(hits[hl].id);
-            } else if (e.key == 'Escape') {
+              const all = $$('#ssl [data-s]');
+              if (all.length == 1) all[0].click();   // a single match: Enter chooses it
+            } else if (e.key == 'Escape' && inp.value) {
+              e.preventDefault();
               inp.value = '';
-              close();
+              spg.page = 1;
+              drawList2();
             }
           };
-          // mousedown runs before the input's blur, so a click or tap always reaches the option
-          menu.onmousedown = e => e.preventDefault();
-          menu.onclick = e => {
+          // arrow keys move between the students of the current page; Enter or Space chooses (native button)
+          $('#ssl').onkeydown = e => {
+            const all = $$('#ssl [data-s]'),
+              k = all.indexOf(document.activeElement);
+            if (k < 0) return;
+            const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+            if (e.key == 'Home' || e.key == 'End') {
+              e.preventDefault();
+              all[e.key == 'Home' ? 0 : all.length - 1].focus();
+            } else if (step) {
+              e.preventDefault();
+              if (k + step < 0) inp.focus();
+              else if (all[k + step]) all[k + step].focus();
+            }
+          };
+          $('#ssl').onclick = e => {
             const o = e.target.closest('[data-s]');
-            if (o) choose(+o.dataset.s);
+            if (!o) return;
+            cur = +o.dataset.s;
+            drawList2();
+            drawProfile();
+            const again = $(`#ssl [data-s="${cur}"]`);
+            if (again) again.focus();   // keyboard users keep their place in the list
           };
           $('#add2').onclick = () => activityForm(null, cur, done);
+        };
+        const drawList2 = () => {
+          const raw = $('#ss').value.trim(),
+            q = raw.toLowerCase(),
+            nq = norm(raw);
+          const list = [...S]
+            .filter(
+              x =>
+                !q ||
+                x.name.toLowerCase().includes(q) ||
+                `${x.first || ''} ${x.middle || ''} ${x.last || ''}`.toLowerCase().replace(/\s+/g, ' ').includes(q) ||
+                `${x.first || ''} ${x.last || ''}`.toLowerCase().includes(q) ||
+                (nq !== '' && norm(x.num).includes(nq))
+            )
+            .sort((a, b) => a.name.localeCompare(b.name));
+          const rows = pageRows(list, spg);
+          $('#ssn').textContent = q
+            ? `${fmtInt(list.length)} of ${fmtInt(S.length)} students match “${raw}”`
+            : `${fmtInt(S.length)} students · choose one, or search by name or student number`;
+          $('#ssl').innerHTML = list.length
+            ? rows
+                .map(
+                  x =>
+                    `<button type=button class="stu-item pick${x.id == cur ? ' sel' : ''}" data-s=${x.id} role=option aria-selected=${x.id == cur}><b>${esc(x.name)}</b><small>${esc(x.num || '—')} · ${esc(progShort(x.prog))} · ${yearLabel(x.yr)}</small></button>`
+                )
+                .join('')
+            : `<div class="stu-none text-muted small">No students match “${esc(raw)}”. Check the spelling or the student number. <button type=button class="btn btn-link btn-sm p-0 align-baseline" id=ssclr>Show all students</button></div>`;
+          const c = $('#ssclr');
+          if (c)
+            c.onclick = () => {
+              $('#ss').value = '';
+              spg.page = 1;
+              drawList2();
+              $('#ss').focus();
+            };
+          $('#sspg').innerHTML = pagerHtml(spg, list.length, 'Students');
+          bindPager($('#sspg'), spg, drawList2);
         };
         const drawProfile = () => {
           const s = S.find(x => x.id == cur) || S[0];
@@ -2412,6 +2421,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             return;
           }
           if (!$('#ss')) drawPicker();
+          drawList2();
           drawProfile();
         };
         const done = m => {

@@ -504,12 +504,14 @@ l-ring-2,l-line-wobble{display:inline-flex}
 #main{transition:margin-left .24s cubic-bezier(.4,0,.2,1)}
 /* Phones: semester line charts get more height so the two-line semester labels and the points stay readable */
 @media (max-width:575.98px){#w1 .chart-box{height:280px!important}}
-/* Co-Curricular > By student: searchable student picker */
-.stu-pick{flex:1 1 320px;min-width:0;max-width:560px}
-.stu-field{position:relative}
-.stu-menu{top:100%;left:0;width:100%;max-height:min(360px,60vh);overflow-y:auto;margin-top:4px}
-.stu-menu .stu-opt{white-space:normal;line-height:1.3}
-.stu-menu .stu-opt small{display:block;color:var(--muted)}
-.stu-menu .stu-opt.hl,.stu-menu .stu-opt:hover{background:var(--ivory);color:var(--navy-900)}
-.stu-menu .stu-opt.cur b{color:var(--gold-ink)}
-.stu-menu .dropdown-item-text{white-space:normal}
+/* Co-Curricular > By student: browsable, searchable student list (paged) */
+.stu-find{flex:1 1 320px;min-width:0;max-width:560px}
+.stu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.stu-item{display:block;width:100%;text-align:left;background:var(--surface,#fff);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;line-height:1.3;color:var(--text);min-height:44px}
+.stu-item b{display:block;font-weight:600;color:var(--navy-900)}
+.stu-item small{display:block;color:var(--muted)}
+.stu-item:hover{background:#FBFAF6}
+.stu-item.sel{background:var(--primary-soft);border-left:3px solid var(--gold)}
+.stu-item:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.stu-none{grid-column:1/-1;padding:12px 2px}
+.stu-pick .pager{margin-top:10px}
