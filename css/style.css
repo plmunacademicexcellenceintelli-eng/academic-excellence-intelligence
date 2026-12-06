@@ -504,3 +504,12 @@ l-ring-2,l-line-wobble{display:inline-flex}
 #main{transition:margin-left .24s cubic-bezier(.4,0,.2,1)}
 /* Phones: semester line charts get more height so the two-line semester labels and the points stay readable */
 @media (max-width:575.98px){#w1 .chart-box{height:280px!important}}
+/* Co-Curricular > By student: searchable student picker */
+.stu-pick{flex:1 1 320px;min-width:0;max-width:560px}
+.stu-field{position:relative}
+.stu-menu{top:100%;left:0;width:100%;max-height:min(360px,60vh);overflow-y:auto;margin-top:4px}
+.stu-menu .stu-opt{white-space:normal;line-height:1.3}
+.stu-menu .stu-opt small{display:block;color:var(--muted)}
+.stu-menu .stu-opt.hl,.stu-menu .stu-opt:hover{background:var(--ivory);color:var(--navy-900)}
+.stu-menu .stu-opt.cur b{color:var(--gold-ink)}
+.stu-menu .dropdown-item-text{white-space:normal}

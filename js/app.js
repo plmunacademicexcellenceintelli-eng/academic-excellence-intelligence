@@ -2306,26 +2306,113 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           if (c2) c2.onclick = clear;
           bind();
         };
-        const drawStudent = () => {
+        // By student: searchable student picker (student name or student number). The picker is drawn once; choosing a
+        // student redraws only the profile below it (#sp), which is the same profile as before.
+        const pickLabel = x => `${esc(x.name)} · ${esc(x.num || '—')} · ${esc(progShort(x.prog))}`;
+        const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const drawPicker = () => {
+          $('#v2').innerHTML = `<div class="panel d-flex flex-wrap gap-2 align-items-start"><div class=stu-pick><div class=stu-field><label class=visually-hidden for=ss>Find a student</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=ss type=search class=form-control placeholder="Search by student name or student number" autocomplete=off role=combobox aria-autocomplete=list aria-expanded=false aria-controls=ssl></div><div id=ssl class="dropdown-menu stu-menu" role=listbox aria-label="Matching students"></div></div><div id=sscur class="small text-muted mt-1" aria-live=polite></div></div><button id=add2 class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity for this student</button></div><div id=sp></div>`;
+          const inp = $('#ss'),
+            menu = $('#ssl'),
+            MAX = 50;
+          let hits = [],
+            hl = -1;
+          const close = () => {
+            menu.classList.remove('show');
+            inp.setAttribute('aria-expanded', 'false');
+            inp.removeAttribute('aria-activedescendant');
+            hl = -1;
+          };
+          const mark = i => {
+            hl = i;
+            $$('#ssl [role=option]').forEach((o, k) => {
+              o.classList.toggle('hl', k == i);
+              o.setAttribute('aria-selected', k == i);
+            });
+            const o = $('#sso' + i);
+            if (o) {
+              inp.setAttribute('aria-activedescendant', o.id);
+              o.scrollIntoView({ block: 'nearest' });
+            } else inp.removeAttribute('aria-activedescendant');
+          };
+          const open = () => {
+            const raw = inp.value.trim(),
+              q = raw.toLowerCase(),
+              nq = norm(raw);
+            if (!q) {
+              hits = [];
+              menu.innerHTML = '<div class="dropdown-item-text small text-muted">Type a student name or student number to search.</div>';
+            } else {
+              const all = S.filter(
+                x =>
+                  x.name.toLowerCase().includes(q) ||
+                  `${x.first || ''} ${x.middle || ''} ${x.last || ''}`.toLowerCase().replace(/\s+/g, ' ').includes(q) ||
+                  `${x.first || ''} ${x.last || ''}`.toLowerCase().includes(q) ||
+                  (nq !== '' && norm(x.num).includes(nq))
+              ).sort((a, b) => a.name.localeCompare(b.name));
+              hits = all.slice(0, MAX);
+              menu.innerHTML = !all.length
+                ? `<div class="dropdown-item-text small text-muted">No students match “${esc(raw)}”. Check the spelling or the student number.</div>`
+                : hits
+                    .map(
+                      (x, i) =>
+                        `<button type=button tabindex=-1 class="dropdown-item stu-opt${x.id == cur ? ' cur' : ''}" id=sso${i} role=option aria-selected=false data-s=${x.id}><b>${esc(x.name)}</b><small>${esc(x.num || '—')} · ${esc(progShort(x.prog))} · ${yearLabel(x.yr)}${x.id == cur ? ' · shown now' : ''}</small></button>`
+                    )
+                    .join('') +
+                  (all.length > MAX ? `<div class="dropdown-item-text small text-muted">Showing ${MAX} of ${all.length} matches. Type more to narrow the list.</div>` : '');
+            }
+            menu.classList.add('show');
+            inp.setAttribute('aria-expanded', 'true');
+            mark(hits.length == 1 ? 0 : -1);
+          };
+          const choose = id => {
+            cur = id;
+            inp.value = '';
+            close();
+            drawProfile();
+          };
+          inp.oninput = open;
+          inp.onfocus = open;
+          inp.onblur = () => setTimeout(close, 150);
+          inp.onkeydown = e => {
+            if (e.key == 'ArrowDown' || e.key == 'ArrowUp') {
+              e.preventDefault();
+              if (!menu.classList.contains('show')) open();
+              if (hits.length) mark(e.key == 'ArrowDown' ? (hl + 1) % hits.length : (hl <= 0 ? hits.length : hl) - 1);
+            } else if (e.key == 'Enter') {
+              e.preventDefault();
+              if (hl >= 0 && hits[hl]) choose(hits[hl].id);
+            } else if (e.key == 'Escape') {
+              inp.value = '';
+              close();
+            }
+          };
+          // mousedown runs before the input's blur, so a click or tap always reaches the option
+          menu.onmousedown = e => e.preventDefault();
+          menu.onclick = e => {
+            const o = e.target.closest('[data-s]');
+            if (o) choose(+o.dataset.s);
+          };
+          $('#add2').onclick = () => activityForm(null, cur, done);
+        };
+        const drawProfile = () => {
           const s = S.find(x => x.id == cur) || S[0];
-          if (!s) {
+          cur = s.id;
+          $('#sscur').innerHTML = `Showing: <b>${pickLabel(s)}</b>`;
+          const sm = coSummary(s.id);
+          $('#sp').innerHTML = `<div class="row g-3"><div class=col-lg-4><div class="panel h-100">${profileCard(s)}${coFacts(s, sm)}</div></div><div class=col-lg-8>${groupCards(sm)}<div class=panel><b>Activities</b><div class="dense mt-2">${actTable(
+            actsOf(s.id).sort((a, b) => b.year.localeCompare(a.year)),
+            { admin: true }
+          )}</div></div></div></div>`;
+          bind();
+        };
+        const drawStudent = () => {
+          if (!S.length) {
             $('#v2').innerHTML = '<div class="panel text-muted">No students recorded yet.</div>';
             return;
           }
-          cur = s.id;
-          const sm = coSummary(s.id);
-          $('#v2').innerHTML =
-            `<div class="panel d-flex flex-wrap gap-2 align-items-center"><label class=visually-hidden for=ss>Student</label><select id=ss class="form-select w-auto">${S.map(x => `<option value=${x.id} ${x.id == cur ? 'selected' : ''}>${esc(x.name)} (${x.id})</option>`).join('')}</select><button id=add2 class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity for this student</button></div>
-  <div class="row g-3"><div class=col-lg-4><div class="panel h-100">${profileCard(s)}${coFacts(s, sm)}</div></div><div class=col-lg-8>${groupCards(sm)}<div class=panel><b>Activities</b><div class="dense mt-2">${actTable(
-    actsOf(s.id).sort((a, b) => b.year.localeCompare(a.year)),
-    { admin: true }
-  )}</div></div></div></div>`;
-          $('#ss').onchange = e => {
-            cur = +e.target.value;
-            drawStudent();
-          };
-          $('#add2').onclick = () => activityForm(null, cur, done);
-          bind();
+          if (!$('#ss')) drawPicker();
+          drawProfile();
         };
         const done = m => {
           drawList();
