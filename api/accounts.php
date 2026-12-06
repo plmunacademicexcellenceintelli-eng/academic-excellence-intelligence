@@ -6,6 +6,9 @@
  *                                                       record (username = student number); temporary password returned once
  *   POST action=reset_password   user_id               -> new temporary password, returned once
  *   POST action=set_active       user_id, active=0|1
+ *   POST action=bulk_preview     programs (comma-separated codes) -> READ-ONLY: eligible / existing / blocked per program
+ *   POST action=bulk_create      programs, token (from the preview) -> creates the eligible students' accounts one by one;
+ *                                temporary passwords returned once (never stored or logged)
  * Every POST needs the CSRF token (X-CSRF-Token header). Students receive 403 for every request.
  * Admin accounts are NOT created here: use scripts/create_admin.php on the server (no web page can create an Admin).
  */
@@ -58,6 +61,12 @@ try {
             }
             $temp = reset_account_password($userId);
             json_response(['ok' => true, 'tempPassword' => $temp, 'message' => 'Temporary password set.']);
+        case 'bulk_preview':
+            json_response(['ok' => true] + bulk_student_login_preview((string)($_POST['programs'] ?? '')));
+        case 'bulk_create':
+            $r = create_student_logins_bulk((string)($_POST['programs'] ?? ''), (string)($_POST['token'] ?? ''));
+            json_response(['ok' => true] + $r + ['message' => count($r['created']) . ' student account'
+                           . (count($r['created']) === 1 ? '' : 's') . ' created.']);
         case 'set_active':
             set_account_active($userId, ($_POST['active'] ?? '') === '1', (int)$admin['user_id']);
             json_response(['ok' => true, 'message' => ($_POST['active'] ?? '') === '1' ? 'Account activated.' : 'Account deactivated.']);

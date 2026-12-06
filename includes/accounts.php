@@ -162,6 +162,146 @@ function create_student_login(int $studentId, ?string $password = null): array
             'temp_password' => $temp ? $password : null];
 }
 
+/** Most accounts created by one bulk request (bcrypt hashing takes time; the rest is created by running it again). */
+const BULK_ACCOUNT_LIMIT = 200;
+
+/**
+ * Programs for a bulk request: a comma-separated list (or array) of program codes. Only the seven supported programs
+ * (M1_PROGRAMS) are accepted; duplicates are removed and the official order is kept.
+ */
+function bulk_parse_programs(string|array $programs): array
+{
+    $list = is_array($programs) ? $programs : explode(',', $programs);
+    $list = array_values(array_filter(array_map(fn($p) => trim((string)$p), $list), fn($p) => $p !== ''));
+    if (!$list) {
+        throw new AccountError('Select at least one program.');
+    }
+    foreach ($list as $p) {
+        if (!in_array($p, M1_PROGRAMS, true)) {
+            throw new AccountError('Unknown program: ' . mb_substr($p, 0, 30) . '.');
+        }
+    }
+    return array_values(array_filter(M1_PROGRAMS, fn($p) => in_array($p, $list, true)));
+}
+
+/**
+ * READ-ONLY preview of a bulk account creation for the selected programs (no database change).
+ * Every student record of those programs falls into exactly one group:
+ *   eligible - no sign-in account yet and nothing prevents creating one (same checks as create_student_login)
+ *   existing - already has a sign-in account (skipped)
+ *   blocked  - cannot be processed, with the reason (record Inactive, student number unusable as a username,
+ *              or the username is already used by another account)
+ * 'token' identifies the exact set of eligible students; bulk creation refuses to run if it has changed since.
+ */
+function bulk_student_login_preview(string|array $programs): array
+{
+    $programs = bulk_parse_programs($programs);
+    $rows = db()->query(
+        'SELECT s.student_id, s.user_id, s.student_number, s.last_name, s.first_name, s.middle_name, s.program, s.status,
+                u.user_id AS username_owner
+           FROM students s
+      LEFT JOIN users u ON u.username = s.student_number
+       ORDER BY s.student_number, s.student_id'
+    )->fetchAll();
+
+    $per = [];
+    foreach ($programs as $p) {
+        $per[$p] = ['program' => $p, 'eligible' => 0, 'existing' => 0, 'blocked' => 0];
+    }
+    $eligible = $blocked = [];
+    $existing = 0;
+    foreach ($rows as $r) {
+        $prog = m1_program_code((string)$r['program']);
+        if (!isset($per[$prog])) {
+            continue;
+        }
+        $item = ['studentId' => (int)$r['student_id'], 'studentNumber' => (string)$r['student_number'],
+                 'name' => student_display_name($r['last_name'], $r['first_name'], $r['middle_name']), 'program' => $prog];
+        $reason = null;
+        if ($r['user_id'] !== null) {
+            $per[$prog]['existing']++;
+            $existing++;
+            continue;
+        }
+        if ((string)$r['status'] !== 'Active') {
+            $reason = 'Student record is ' . ($r['status'] === null || $r['status'] === '' ? 'without a status' : $r['status'])
+                    . ' (only Active records receive accounts).';
+        } elseif (strlen((string)$r['student_number']) > 50 || !preg_match('/^[A-Za-z0-9._@-]+$/', (string)$r['student_number'])) {
+            $reason = 'The student number cannot be used as a sign-in username (only letters, numbers, dot, dash, underscore or @).';
+        } elseif ($r['username_owner'] !== null) {
+            $reason = 'The username ' . $r['student_number'] . ' is already used by another account.';
+        }
+        if ($reason !== null) {
+            $per[$prog]['blocked']++;
+            $blocked[] = $item + ['reason' => $reason];
+        } else {
+            $per[$prog]['eligible']++;
+            $eligible[] = $item;
+        }
+    }
+    $ids = array_column($eligible, 'studentId');
+    sort($ids);
+    return [
+        'programs' => array_values($per),
+        'eligible' => $eligible,
+        'blocked'  => $blocked,
+        'existing' => $existing,
+        'total'    => count($eligible),
+        'limit'    => BULK_ACCOUNT_LIMIT,
+        'token'    => hash('sha256', implode(',', $programs) . '|' . implode(',', $ids)),
+    ];
+}
+
+/**
+ * Create sign-in accounts for the eligible students of the selected programs, ONE BY ONE with create_student_login()
+ * (same username rule, temporary password generator, bcrypt hashing, forced password change, transaction and
+ * duplicate protection as a single account). One student's failure does not stop the others.
+ * $token must be the one from the preview the administrator confirmed; if the eligible students changed in the
+ * meantime nothing is created. At most BULK_ACCOUNT_LIMIT accounts per call ('remaining' = still eligible).
+ * The temporary passwords exist only in the returned array: they are never stored, written to a file or logged.
+ */
+function create_student_logins_bulk(string|array $programs, string $token): array
+{
+    $preview = bulk_student_login_preview($programs);
+    if (!hash_equals($preview['token'], $token)) {
+        throw new AccountError('The list of eligible students changed since the preview (another administrator may have created accounts). Nothing was created. Preview again.');
+    }
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(300);
+    }
+    $created = $failed = [];
+    foreach (array_slice($preview['eligible'], 0, BULK_ACCOUNT_LIMIT) as $s) {
+        try {
+            $r = create_student_login($s['studentId']);
+            $created[] = ['studentNumber' => $r['username'], 'name' => $s['name'], 'program' => $s['program'],
+                          'tempPassword' => $r['temp_password']];
+        } catch (AccountError $ex) {
+            $failed[] = ['studentNumber' => $s['studentNumber'], 'name' => $s['name'], 'program' => $s['program'],
+                         'reason' => $ex->getMessage()];
+        } catch (Throwable $ex) {
+            // e.g. a unique-key violation when another administrator created the same account at the same moment.
+            // Caught for every error so the passwords of the accounts already created are still returned.
+            // The error text is not shown or logged with values; create_student_login already rolled back this student.
+            $chk = db()->prepare('SELECT user_id FROM students WHERE student_id = ?');
+            $chk->execute([$s['studentId']]);
+            if ($chk->fetchColumn()) {
+                $reason = 'Skipped: another administrator created this account at the same time.';
+            } else {
+                $reason = 'Not created: the database refused it. Try again later or create this account individually.';
+                error_log('AEI bulk account creation: student_id ' . $s['studentId'] . ' not created (' . get_class($ex) . ')');
+            }
+            $failed[] = ['studentNumber' => $s['studentNumber'], 'name' => $s['name'], 'program' => $s['program'], 'reason' => $reason];
+        }
+    }
+    return [
+        'created'   => $created,
+        'failed'    => $failed,
+        'blocked'   => $preview['blocked'],
+        'existing'  => $preview['existing'],
+        'remaining' => max(0, $preview['total'] - BULK_ACCOUNT_LIMIT),
+    ];
+}
+
 /** All accounts for the Admin panel (no password hashes). */
 function list_accounts(): array
 {

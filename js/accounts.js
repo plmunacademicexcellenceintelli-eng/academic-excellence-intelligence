@@ -37,9 +37,11 @@
     });
     body.innerHTML = '<div id=accMsg></div>' +
       '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><span class=text-muted>' + accounts.length + ' sign-in account' + (accounts.length === 1 ? '' : 's') + '. Student accounts are created here; administrator accounts are created by the system administrator.</span>' +
-      '<button class="btn btn-p btn-sm" id=accNew><i class="bi bi-person-plus"></i> Create student account</button></div>' +
+      '<span class="d-flex flex-wrap gap-2"><button class="btn btn-o btn-sm" id=accBulk><i class="bi bi-people"></i> Create accounts in bulk</button>' +
+      '<button class="btn btn-p btn-sm" id=accNew><i class="bi bi-person-plus"></i> Create student account</button></span></div>' +
       tbl(['Username', 'Name', 'Role', 'Student record', 'Status', 'Last sign-in', 'Actions'], rows, 'accTable');
     document.getElementById('accNew').onclick = createForm;
+    document.getElementById('accBulk').onclick = bulkForm;
     body.querySelectorAll('.acc-reset').forEach(function (b) { b.onclick = function () { reset(+b.dataset.u, b); }; });
     body.querySelectorAll('.acc-act').forEach(function (b) { b.onclick = function () { setActive(+b.dataset.u, b.dataset.a, b); }; });
   }
@@ -90,6 +92,127 @@
         return load().then(function () { note('success', 'Student account created. ' + tempBox(j.username, j.tempPassword)); });
       }).catch(function (er) { sb.disabled = false; document.getElementById('accErr').innerHTML = '<div class="alert alert-danger py-2 small">' + esc(er.message) + '</div>'; });
     };
+  }
+  // Bulk creation: the same server function as one account (create_student_login), run for every eligible student of
+  // the selected programs. Preview first (read-only), then an explicit confirmation. The temporary passwords are
+  // returned once and kept only in this page's memory until the one-time CSV download (or until the dialog closes).
+  function bulkForm() {
+    var m = document.getElementById('m'), pending = null, last = null;
+    var boxes = PROGRAMS.map(function (p) {
+      return '<div class="form-check form-check-inline"><input class="form-check-input bk-prog" type=checkbox id="bk_' + p.code + '" value="' + p.code + '">' +
+        '<label class=form-check-label for="bk_' + p.code + '">' + esc(p.code) + '</label></div>';
+    }).join('');
+    modal('Create accounts in bulk',
+      '<p class="small text-muted">Creates sign-in accounts for existing student records that do not have one yet. Username = student number; ' +
+      'each student gets a different temporary password and must change it at first sign-in.</p>' +
+      '<fieldset><legend class="form-label fs-6 mb-1">Programs</legend>' + boxes +
+      '<div class="mt-1"><button type=button class="btn btn-link btn-sm p-0" id=bkAll>Select all</button> · ' +
+      '<button type=button class="btn btn-link btn-sm p-0" id=bkNone>Clear</button></div></fieldset>' +
+      '<button type=button class="btn btn-o btn-sm mt-2" id=bkPreview><i class="bi bi-search"></i> Preview</button>' +
+      '<div id=bkOut class="mt-3 small"></div>');
+    var out = document.getElementById('bkOut');
+    function selected() { return Array.prototype.slice.call(m.querySelectorAll('.bk-prog:checked')).map(function (c) { return c.value; }); }
+    function err(e) { out.innerHTML = '<div class="alert alert-danger py-2 small">' + esc(e.message) + '</div>'; }
+    function setAll(v) { m.querySelectorAll('.bk-prog').forEach(function (c) { c.checked = v; }); out.innerHTML = ''; last = null; }
+    document.getElementById('bkAll').onclick = function () { setAll(true); };
+    document.getElementById('bkNone').onclick = function () { setAll(false); };
+    // a changed selection makes an earlier preview invalid
+    m.querySelectorAll('.bk-prog').forEach(function (c) { c.onchange = function () { if (!pending) { out.innerHTML = ''; last = null; } }; });
+
+    function reasons(list, title) {
+      if (!list.length) return '';
+      return '<details class=mt-2><summary>' + esc(title) + ' (' + list.length + ')</summary>' +
+        tbl(['Student number', 'Name', 'Program', 'Reason'], list.map(function (b) {
+          return [esc(b.studentNumber), esc(b.name), esc(b.program), esc(b.reason)];
+        })) + '</details>';
+    }
+    document.getElementById('bkPreview').onclick = function () {
+      var progs = selected(), btn = this;
+      if (pending) return;
+      if (!progs.length) { err(new Error('Select at least one program.')); return; }
+      api('POST', { action: 'bulk_preview', programs: progs.join(',') }, btn, 'Checking...').then(function (j) {
+        last = { programs: progs.join(','), token: j.token, total: j.total };
+        var rows = j.programs.map(function (p) { return [esc(p.program), p.eligible, p.existing, p.blocked]; });
+        rows.push(['<b>Total</b>', '<b>' + j.total + '</b>', j.existing, j.blocked.length]);
+        var h = tbl(['Program', 'Eligible (accounts to create)', 'Already have an account', 'Cannot be processed'], rows) +
+          reasons(j.blocked, 'Students that cannot be processed');
+        if (!j.total) {
+          h += '<p class="mt-2 mb-0">No account would be created for the selected programs.</p>';
+        } else {
+          if (j.total > j.limit) h += '<div class="alert alert-warning py-2 small mt-2">' + j.total + ' students are eligible; ' + j.limit +
+            ' accounts are created per run. Preview and create again for the rest.</div>';
+          var n = Math.min(j.total, j.limit);
+          h += '<div class="form-check mt-2"><input class=form-check-input type=checkbox id=bkAck><label class=form-check-label for=bkAck>' +
+            'I will download the temporary passwords (shown only once) and give each student their own password privately.</label></div>' +
+            '<button type=button class="btn btn-p btn-sm mt-2" id=bkGo disabled><i class="bi bi-people"></i> Create ' + n + ' account' + (n === 1 ? '' : 's') + '</button>';
+        }
+        out.innerHTML = h;
+        var go = document.getElementById('bkGo');
+        if (go) {
+          document.getElementById('bkAck').onchange = function () { go.disabled = !this.checked; };
+          go.onclick = function () { create(go, n); };
+        }
+      }).catch(err);
+    };
+
+    function create(btn, n) {
+      if (!last || !confirm('Create ' + n + ' student account' + (n === 1 ? '' : 's') + ' for ' + last.programs.split(',').join(', ') + '?')) return;
+      api('POST', { action: 'bulk_create', programs: last.programs, token: last.token }, btn, 'Creating accounts...').then(function (j) {
+        pending = j.created.length ? j.created : null;
+        last = null;
+        j.created.forEach(function (c) { var st = S.find(function (x) { return x.num === c.studentNumber; }); if (st) st.hasAccount = true; });
+        m.querySelectorAll('.bk-prog, #bkAll, #bkNone, #bkPreview').forEach(function (e) { e.disabled = true; });
+        var h = '<div class="alert alert-' + (j.failed.length ? 'warning' : 'success') + ' py-2 small">' + esc(j.message) +
+          (j.failed.length ? ' ' + j.failed.length + ' could not be created (see below).' : '') + '</div>' +
+          tbl(['Result', 'Students'], [['Accounts created', j.created.length], ['Failed', j.failed.length],
+            ['Skipped: already had an account', j.existing], ['Skipped: cannot be processed', j.blocked.length]]) +
+          (j.remaining ? '<div class="alert alert-info py-2 small mt-2">' + j.remaining + ' more students are eligible. Open the bulk option again to create them.</div>' : '') +
+          reasons(j.failed, 'Failed') + reasons(j.blocked, 'Cannot be processed');
+        if (pending) {
+          h += '<div class="alert alert-warning py-2 small mt-2"><b>Download the temporary passwords now.</b> The file can be downloaded once; ' +
+            'the passwords are not stored anywhere and cannot be shown again (a lost password must be reset per account).</div>' +
+            '<button type=button class="btn btn-p btn-sm" id=bkCsv><i class="bi bi-download"></i> Download CSV (' + pending.length + ' accounts)</button>';
+        }
+        out.innerHTML = h;
+        var csvBtn = document.getElementById('bkCsv');
+        if (csvBtn) csvBtn.onclick = function () {
+          downloadCsv(pending);
+          pending = null;
+          csvBtn.disabled = true;
+          csvBtn.innerHTML = '<i class="bi bi-check2"></i> Downloaded (passwords removed from this page)';
+        };
+        load();
+      }).catch(err);
+    }
+
+    function onHide(e) {
+      if (pending && !confirm('The temporary passwords have not been downloaded. Close anyway? They cannot be shown again.')) { e.preventDefault(); return; }
+    }
+    function onHidden() { pending = null; last = null; m.removeEventListener('hide.bs.modal', onHide); m.removeEventListener('hidden.bs.modal', onHidden); }
+    m.addEventListener('hide.bs.modal', onHide);
+    m.addEventListener('hidden.bs.modal', onHidden);
+  }
+
+  // CSV of the accounts just created. Every value is quoted; a value starting with = + - @ (spreadsheet formula) is
+  // prefixed with ' so a spreadsheet shows it as text.
+  function csvCell(v) {
+    v = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+  function downloadCsv(rows) {
+    var lines = [['Student Number', 'Name', 'Program', 'Temporary Password']].concat(rows.map(function (r) {
+      return [r.studentNumber, r.name, r.program, r.tempPassword];
+    })).map(function (r) { return r.map(csvCell).join(','); });
+    var d = new Date(), pad = function (x) { return (x < 10 ? '0' : '') + x; };
+    var url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'aei_student_accounts_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
   load();
 })();
