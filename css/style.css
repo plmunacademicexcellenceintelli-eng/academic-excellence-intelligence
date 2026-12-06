@@ -504,14 +504,59 @@ l-ring-2,l-line-wobble{display:inline-flex}
 #main{transition:margin-left .24s cubic-bezier(.4,0,.2,1)}
 /* Phones: semester line charts get more height so the two-line semester labels and the points stay readable */
 @media (max-width:575.98px){#w1 .chart-box{height:280px!important}}
-/* Co-Curricular > By student: browsable, searchable student list (paged) */
-.stu-find{flex:1 1 320px;min-width:0;max-width:560px}
-.stu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
-.stu-item{display:block;width:100%;text-align:left;background:var(--surface,#fff);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;line-height:1.3;color:var(--text);min-height:44px}
-.stu-item b{display:block;font-weight:600;color:var(--navy-900)}
-.stu-item small{display:block;color:var(--muted)}
-.stu-item:hover{background:#FBFAF6}
-.stu-item.sel{background:var(--primary-soft);border-left:3px solid var(--gold)}
-.stu-item:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-.stu-none{grid-column:1/-1;padding:12px 2px}
-.stu-pick .pager{margin-top:10px}
+/* Co-Curricular > By student: student directory (each row is one button; paged) */
+.stu-dir-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-bottom:12px}
+.stu-dir-title{font-family:var(--serif);font-size:1.04rem;font-weight:600;color:var(--navy-900);margin:0}
+.stu-dir-count{font-size:.78rem;color:var(--muted)}
+.stu-find{max-width:460px;margin-bottom:12px}
+.stu-list{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;font-variant-numeric:tabular-nums}
+.stu-head,.stu-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(6.2rem,1fr) minmax(0,1.5fr) minmax(4.6rem,.6fr) 5.5rem;align-items:center;column-gap:16px;padding:0 14px 0 16px}
+.stu-head{background:var(--table-head);color:var(--neutral);font-weight:600;font-size:.76rem;letter-spacing:.01em;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+#ssl>div+div .stu-row{border-top:1px solid var(--line)}
+.stu-row{width:100%;min-height:44px;padding-top:9px;padding-bottom:9px;background:var(--surface);border:0;text-align:left;font-size:.84rem;color:var(--muted);cursor:pointer;position:relative;transition:background-color .12s ease}
+.stu-row .stu-n{font-weight:600;color:var(--navy-900);overflow-wrap:anywhere}
+.stu-row .stu-no,.stu-row .stu-yr{white-space:nowrap}
+.stu-row .stu-pg{color:var(--text)}
+.stu-end{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.stu-chev{width:14px;height:14px;fill:none;stroke:#B4AE9F;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;transition:transform .12s ease,stroke .12s ease}
+.stu-tag{font-size:.7rem;font-weight:600;letter-spacing:.02em;color:var(--navy-900)}
+.stu-row:hover{background:#FBFAF6}
+.stu-row:hover .stu-chev{stroke:var(--navy-900);transform:translateX(2px)}
+.stu-row.sel{background:var(--primary-soft);box-shadow:inset 3px 0 0 var(--navy-900)}
+.stu-row.sel .stu-chev{stroke:var(--navy-900)}
+.stu-row:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;z-index:1}
+.stu-none{padding:14px 16px;font-size:.82rem}
+.stu-dir .pager{margin-top:10px}
+.stu-cur{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:14px 0 12px;font-size:.82rem;color:var(--muted)}
+.stu-cur b{color:var(--navy-900);font-weight:600}
+@media (prefers-reduced-motion:reduce){.stu-row,.stu-chev{transition:none}.stu-row:hover .stu-chev{transform:none}}
+/* Phones: each row becomes a two-to-three line entry (name; number · year; program) with the chevron on the right */
+@media (max-width:767.98px){
+ .stu-find{max-width:none}
+ .stu-head{display:none}
+ .stu-row{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0;min-height:60px;padding:10px 64px 10px 14px}
+ .stu-row .stu-n{flex:0 0 100%;font-size:.88rem}
+ .stu-row .stu-no{order:1;font-size:.76rem;margin-top:3px}
+ .stu-row .stu-yr{order:2;font-size:.76rem}
+ .stu-row .stu-yr::before{content:"·";margin:0 6px}
+ .stu-row .stu-pg{order:3;flex:0 0 100%;font-size:.76rem;color:var(--muted);margin-top:1px}
+ .stu-end{position:absolute;right:14px;top:50%;transform:translateY(-50%);flex-direction:column;align-items:flex-end;gap:2px}
+ .stu-chev{width:16px;height:16px}
+}
+/* Settings > User accounts: usernames (student numbers) and action buttons stay on one line */
+#accTable td:first-child{white-space:nowrap}
+@media (min-width:1200px){#accTable .acc-reset,#accTable .acc-act{white-space:nowrap}}
+@media (max-width:991.98px){#accTable th,#accTable td{padding-left:8px;padding-right:8px}}
+/* Honors requirement checklists on phones: the note goes under the requirement instead of a narrow third column */
+@media (max-width:575.98px){
+ .chk table.t thead{display:none}
+ .chk table.t tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--line)}
+ .chk table.t tbody tr:last-child{border-bottom:0}
+ .chk table.t td{border:0;padding:8px 10px 2px}
+ .chk table.t td:nth-child(3){grid-column:1/-1;padding-top:0;padding-bottom:8px}
+ .chk table.t td:nth-child(3):has(small:empty){display:none}
+}
+/* Phones: page buttons outside tables get a comfortable touch height */
+@media (max-width:575.98px){
+ .page .btn:not(table .btn):not(.btn-link){min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+}

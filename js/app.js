@@ -242,8 +242,8 @@ const checklist = e => {
   const auto = e.checks.filter(c => c.basis != 'manual'),
     man = e.checks.filter(c => c.basis == 'manual');
   return (
-    (auto.length ? `<p class="small fw-semibold mt-2 mb-1">Evaluated automatically from the records</p>${tbl(['Requirement', 'Result', 'Note'], rows(auto))}` : '') +
-    (man.length ? `<p class="small fw-semibold mt-3 mb-1">Requires manual verification</p>${tbl(['Requirement', 'Result', 'Note'], rows(man))}<p class="small text-muted mb-0">These cannot be shown by the grade records and are verified by the responsible office.</p>` : '')
+    (auto.length ? `<p class="small fw-semibold mt-2 mb-1">Evaluated automatically from the records</p><div class=chk>${tbl(['Requirement', 'Result', 'Note'], rows(auto))}</div>` : '') +
+    (man.length ? `<p class="small fw-semibold mt-3 mb-1">Requires manual verification</p><div class=chk>${tbl(['Requirement', 'Result', 'Note'], rows(man))}</div><p class="small text-muted mb-0">These cannot be shown by the grade records and are verified by the responsible office.</p>` : '')
   );
 };
 const reasonIcon = {
@@ -661,9 +661,14 @@ const gwaLine = (id, labels, datasets, opts = {}) =>
 // written on two lines ("2nd Sem" / "2025–26") so nothing is cut off or overlaps; shorter on very narrow charts.
 function termTickLabel(label, slot) {
   const m = /^(.*?) (\d{4}–\d{2})( \(estimate\))?$/.exec(String(label));
-  if (!m) return String(label).length > 14 && slot < 90 ? String(label).split(' ') : label;
+  if (!m) {
+    if (String(label).length <= 14 || slot >= 90) return label;
+    const w = String(label).split(' ');   // e.g. "Next semester (estimate)"
+    return slot < 52 ? w.map(x => ({ semester: 'sem.', '(estimate)': 'est.' })[x] || x) : w;
+  }
   const sem = slot < 52 ? m[1].replace(/ Sem(ester)?$/, '') : m[1];   // "1st Sem" -> "1st" when space is tight
-  return m[3] ? [sem, m[2], slot < 52 ? 'est.' : '(estimate)'] : [sem, m[2]];
+  const ay = slot < 46 ? m[2].slice(2) : m[2];   // phones: "2023–24" -> "23–24" so neighbouring labels do not overlap
+  return m[3] ? [sem, ay, slot < 52 ? 'est.' : '(estimate)'] : [sem, ay];
 }
 const termAxis = () => ({
   grid: { display: false },
@@ -952,9 +957,9 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   profile() {
     return {
       h: `<div id=msg></div><div class=panel>
-<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name, student number or system ID"></div>
+<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name or student number" title="Search by name, student number or system ID"></div>
 <div class=col-auto><button id=imp class="btn btn-o"><i class="bi bi-upload"></i> Import CSV</button></div><div class=col-auto><button id=add class="btn btn-p"><i class="bi bi-plus-lg"></i> Add student</button></div></div>
-<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Section></select></div><div class="col-6 col-md-auto"><select id=fas class=form-select aria-label="Academic status"><option value="">All academic statuses</option>${ACADEMIC_STATUSES.map(x => `<option>${x}</option>`).join('')}<option value=none>Not recorded</option></select></div><div class="col-6 col-md-auto"><select id=fst class=form-select aria-label="Account status"><option value="">All account statuses</option><option>Active</option><option>Inactive</option></select></div>
+<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Section></select></div><div class="col-12 col-sm-6 col-md-auto"><select id=fas class=form-select aria-label="Academic status"><option value="">All academic statuses</option>${ACADEMIC_STATUSES.map(x => `<option>${x}</option>`).join('')}<option value=none>Not recorded</option></select></div><div class="col-12 col-sm-6 col-md-auto"><select id=fst class=form-select aria-label="Account status"><option value="">All account statuses</option><option>Active</option><option>Inactive</option></select></div>
 <div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
 <div id=tb></div><div id=pgr></div></div>`,
       i() {
@@ -1370,7 +1375,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
   // ---------------------------------------------------------------- Admin: Academic Records
   'academic-records'() {
     return {
-      h: `<div id=msg></div><div class=panel><div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name, student ID or student number"></div><div class=col-auto><button id=imp class="btn btn-o"><i class="bi bi-upload"></i> Import CSV</button></div></div>
+      h: `<div id=msg></div><div class=panel><div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name or student number" title="Search by name, student number or system ID"></div><div class=col-auto><button id=imp class="btn btn-o"><i class="bi bi-upload"></i> Import CSV</button></div></div>
 <div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-12 col-md-auto"><select id=ft class=form-select aria-label="Academic term"></select></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
 <div id=body></div></div>`,
       i() {
@@ -1797,7 +1802,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
       h: `<div class=note><i class="bi bi-info-circle"></i> Preliminary screening based on the records in the system. Requirements that the records cannot show are marked <b>Pending verification</b>. No student is declared an awardee here: official lists are decided through the University's approval process.</div>
 <ul class="nav nav-tabs mb-3" role=tablist><li class=nav-item role=presentation><a href=#latin class=nav-link data-t=latin role=tab>Latin Honors</a></li><li class=nav-item role=presentation><a href=#deans class=nav-link data-t=deans role=tab>Dean's List</a></li></ul>
 <div id=hc class="row kpi-ledger"></div>
-<div class=panel><div class="row g-2 mb-3"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by student name or ID"></div><div class="col-6 col-md-auto" id=ftw><select id=ft class=form-select aria-label=Semester></select></div><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Result></select></div><div class="col-6 col-md-auto" id=fcw><select id=fc class=form-select aria-label="Honors category"></select></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
+<div class=panel><div class="row g-2 mb-2"><div class=col-12><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search name or student number" title="Search by student name or student number"></div></div><div class="row g-2 mb-3"><div class="col-6 col-md-auto" id=ftw><select id=ft class=form-select aria-label=Semester></select></div><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Result></select></div><div class="col-6 col-md-auto" id=fcw><select id=fc class=form-select aria-label="Honors category"></select></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
 <div id=cnt class="small text-muted mb-2"></div><div id=tb></div><div id=pgr></div></div>
 <div class=panel><details><summary><b>Screening criteria</b> <small class=text-muted>Student Handbook, Honors and Awards</small></summary><div id=rules class="small mt-2"></div></details></div>`,
       i() {
@@ -1878,7 +1883,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             fc = $('#fc').value;
           const r = all.filter(
             e =>
-              (!q || e.s.name.toLowerCase().includes(q) || String(e.s.id).includes(q)) &&
+              (!q || e.s.name.toLowerCase().includes(q) || String(e.s.num || '').toLowerCase().includes(q) || String(e.s.id).includes(q)) &&
               (!fd || e.s.prog == fd) &&
               (!fs || e.key == fs) &&
               (tab != 'latin' || !fc || e.category == fc)
@@ -1903,7 +1908,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                 ? tbl(
                     ['Student number', 'Name', 'Program', 'GWA', 'Possible category', 'Result', 'Reason', ''],
                     rows.map(e => [
-                      esc(e.s.num),
+                      `<span class=text-nowrap>${esc(e.s.num)}</span>`,
                       `<b>${esc(e.s.name)}</b>`,
                       esc(progShort(e.s.prog)),
                       fx(e.gwa),
@@ -1916,7 +1921,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                 : tbl(
                     ['Student number', 'Name', 'Program', 'Year level', 'Semester GWA', 'Units', 'Result', 'Reason', ''],
                     rows.map(e => [
-                      esc(e.s.num),
+                      `<span class=text-nowrap>${esc(e.s.num)}</span>`,
                       `<b>${esc(e.s.name)}</b>`,
                       esc(progShort(e.s.prog)),
                       yearLabel(e.s.yr),
@@ -1965,10 +1970,10 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     return {
       h: `<div class=note><i class="bi bi-info-circle"></i> Trends and estimates are calculated from the recorded semester GWAs with a straight-line fit. Estimates are not guaranteed outcomes, and the support indicator is a monitoring aid, not a judgment.</div>
 <div class="row kpi-ledger" id=ac></div>
-<div class="panel filter-panel"><div class="row g-2 align-items-center"><div class=col><label class=visually-hidden for=q>Search students</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=q type=search class=form-control placeholder="Search by student name or student number" autocomplete=off></div></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div><div class="row g-2 mt-0"><div class="col-6 col-md-4 col-xl"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-4 col-xl"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-4 col-xl"><div class="dropdown trend-pick"><button id=ft class="form-select text-start" type=button data-bs-toggle=dropdown data-bs-auto-close=outside aria-expanded=false aria-haspopup=true aria-label="Trend filter">All trends</button><div class="dropdown-menu trend-menu" role=group aria-label="Trends to include">${['Improving', 'Stable', 'Declining', ['Insufficient Data', 'Not enough data']]
+<div class="panel filter-panel"><div class="row g-2 align-items-center"><div class="col-12 col-sm"><label class=visually-hidden for=q>Search students</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=q type=search class=form-control placeholder="Search name or student number" title="Search by student name or student number" autocomplete=off></div></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div><div class="row g-2 mt-0"><div class="col-6 col-md-4 col-xl"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-4 col-xl"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-4 col-xl"><div class="dropdown trend-pick"><button id=ft class="form-select text-start" type=button data-bs-toggle=dropdown data-bs-auto-close=outside aria-expanded=false aria-haspopup=true aria-label="Trend filter">All trends</button><div class="dropdown-menu trend-menu" role=group aria-label="Trends to include">${['Improving', 'Stable', 'Declining', ['Insufficient Data', 'Not enough data']]
           .map(t => (Array.isArray(t) ? t : [t, t]))
           .map(([v, l]) => `<label class="dropdown-item form-check"><input class=form-check-input type=checkbox name=ftc value="${v}"> ${l}</label>`)
-          .join('')}<div class=dropdown-divider></div><button type=button class="btn btn-sm btn-o w-100" id=ftall>All trends</button></div></div></div><div class="col-6 col-md-4 col-xl"><select id=fr class=form-select aria-label="Support indicator"><option value="">All indicators</option><option value=needs>May need support</option><option value=ok>No flags</option><option value=insufficient>Not enough data</option></select></div><div class="col-12 col-md-4 col-xl"><select id=so class=form-select aria-label=Sort><option value=lb>Sort: latest GWA, best first</option><option value=lw>Sort: latest GWA, lowest first</option><option value=tw>Sort: declining first</option><option value=na>Sort: name</option></select></div></div></div>
+          .join('')}<div class=dropdown-divider></div><button type=button class="btn btn-sm btn-o w-100" id=ftall>All trends</button></div></div></div><div class="col-6 col-md-4 col-xl"><select id=fr class=form-select aria-label="Support indicator"><option value="">All indicators</option><option value=needs>May need support</option><option value=ok>No flags</option><option value=insufficient>Not enough data</option></select></div><div class="col-12 col-md-8 col-xl-3"><select id=so class=form-select aria-label=Sort><option value=lb>Sort: latest GWA, best first</option><option value=lw>Sort: latest GWA, lowest first</option><option value=tw>Sort: declining first</option><option value=na>Sort: name</option></select></div></div></div>
 <div class="row kpi-ledger" id=sc hidden></div>
 <div class="row g-3"><div class="col-lg-8 col-xl-9"><div class=panel><div class="chart-head d-flex justify-content-between flex-wrap gap-2"><div><b id=ct>Average GWA by trend group</b><small id=cst>Filtered students</small></div><div class="d-flex flex-wrap gap-2"><label class=visually-hidden for=cg>Chart view</label><select id=cg class="form-select form-select-sm w-auto"><option value="">Overall, Major and Minor</option><option value=yr>Compare year levels</option></select><label class=visually-hidden for=cs>Student</label><select id=cs class="form-select form-select-sm w-auto" style="max-width:260px"></select></div></div><div class=chart-box style="height:360px"><canvas id=c1 role=img aria-label="GWA trend chart"></canvas></div><div id=cn class="small text-muted mt-2"></div><div id=cf></div><div id=cv></div></div></div>
 <div class="col-lg-4 col-xl-3" id=w2></div></div>
@@ -2221,8 +2226,8 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           qs = new URLSearchParams(location.search);
         let cur = +qs.get('id') || (S[0] ? S[0].id : 0);
         $('#v1').innerHTML =
-          `<div class="row kpi-ledger" id=cc></div><div class=panel><div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by student, activity or organization"></div><div class=col-auto><button id=cats class="btn btn-o"><i class="bi bi-tags"></i> Categories</button></div><div class=col-auto><button id=add class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity</button></div></div>
- <div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fv class=form-select aria-label=Status></select></div><div class="col-6 col-md-auto"><select id=fc class=form-select aria-label=Category></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Academic year"></select></div><div class="col-6 col-md-auto"><select id=fp class=form-select aria-label=Program></select></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
+          `<div class="row kpi-ledger" id=cc></div><div class=panel><div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search student, activity or organization" title="Search by student name, student number, activity or organization"></div><div class=col-auto><button id=cats class="btn btn-o"><i class="bi bi-tags"></i> Categories</button></div><div class=col-auto><button id=add class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity</button></div></div>
+ <div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fv class=form-select aria-label=Status></select></div><div class="col-6 col-md-auto"><select id=fc class=form-select aria-label=Category></select></div><div class="col-12 col-sm-6 col-md-auto"><select id=fy class=form-select aria-label="Academic year"></select></div><div class="col-6 col-md-auto"><select id=fp class=form-select aria-label=Program></select></div><div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
  <div id=tb class=dense></div><div id=pgr></div></div>`;
         const bind = () => {
           $$('.av').forEach(b => (b.onclick = () => view(+b.dataset.a)));
@@ -2268,6 +2273,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               (!q ||
                 String(a.sid).includes(q) ||
                 studentName(a.sid).toLowerCase().includes(q) ||
+                String((S.find(s => s.id == a.sid) || {}).num || '').toLowerCase().includes(q) ||
                 a.title.toLowerCase().includes(q) ||
                 (a.org || '').toLowerCase().includes(q)) &&
               (!fv || a.ver == fv) &&
@@ -2306,18 +2312,17 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           if (c2) c2.onclick = clear;
           bind();
         };
-        // By student: browsable, searchable student list. With an empty search box every student is listed (sorted by
+        // By student: a compact student directory (each row is one button). With an empty search box every student is listed (sorted by
         // name, one page at a time); typing filters the same list by student name or student number. Choosing a student
-        // redraws only the profile below (#sp), which is the same profile as before.
+        // (click or tap anywhere on the row; Enter or Space on the keyboard) redraws only the profile below (#sp), which is the same profile as before.
         const pickLabel = x => `${esc(x.name)} · ${esc(x.num || '—')} · ${esc(progShort(x.prog))}`;
         const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const spg = { page: 1, size: PAGE_SIZES[0] };   // student list pages (10 by default; size can be changed)
+        const spg = { page: 1, size: PAGE_SIZES[0] };   // directory pages (10 rows by default; 25, 50 or 100 can be chosen)
         const drawPicker = () => {
-          $('#v2').innerHTML = `<div class="panel stu-pick"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2"><div class=stu-find><label class=visually-hidden for=ss>Search students</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=ss type=search class=form-control placeholder="Search by student name or student number" autocomplete=off aria-controls=ssl aria-describedby=ssn></div></div><button id=add2 class="btn btn-p"><i class="bi bi-plus-lg"></i> Add activity for this student</button></div><div class="d-flex flex-wrap justify-content-between gap-2 small mb-2"><span id=ssn class=text-muted aria-live=polite></span><span id=sscur class=text-muted></span></div><div id=ssl class=stu-grid role=listbox aria-label=Students></div><div id=sspg></div></div><div id=sp></div>`;
+          $('#v2').innerHTML = `<section class="panel stu-dir" aria-labelledby=sdh><div class=stu-dir-head><h2 id=sdh class=stu-dir-title>Student records</h2><span id=ssn class=stu-dir-count aria-live=polite></span></div><div class=stu-find><label class=visually-hidden for=ss>Search students by name or student number</label><div class=search-box><svg class=search-ico viewBox="0 0 24 24" aria-hidden=true><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input id=ss type=search class=form-control placeholder="Search name or student number" autocomplete=off aria-controls=ssl aria-describedby=ssn></div></div><div class=stu-list><div class=stu-head aria-hidden=true><span>Student name</span><span>Student number</span><span>Program</span><span>Year level</span><span></span></div><div id=ssl role=list aria-label=Students></div></div><div id=sspg></div></section><div class=stu-cur><span id=sscur></span><button id=add2 class="btn btn-p btn-sm"><i class="bi bi-plus-lg"></i> Add activity for this student</button></div><div id=sp></div>`;
           const inp = $('#ss');
-          // the page that contains the current student (when the list is not filtered)
-          const sorted = () => [...S].sort((a, b) => a.name.localeCompare(b.name));
-          const at = sorted().findIndex(x => x.id == cur);
+          // open on the page that contains the current student (when the list is not filtered)
+          const at = [...S].sort((a, b) => a.name.localeCompare(b.name)).findIndex(x => x.id == cur);
           if (at >= 0) spg.page = Math.floor(at / spg.size) + 1;
           inp.oninput = () => {
             spg.page = 1;
@@ -2341,12 +2346,12 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               drawList2();
             }
           };
-          // arrow keys move between the students of the current page; Enter or Space chooses (native button)
+          // Up/Down (and Home/End) move between the rows of the current page; Enter or Space chooses (each row is a native button)
           $('#ssl').onkeydown = e => {
             const all = $$('#ssl [data-s]'),
               k = all.indexOf(document.activeElement);
             if (k < 0) return;
-            const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+            const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (e.key == 'Home' || e.key == 'End') {
               e.preventDefault();
               all[e.key == 'Home' ? 0 : all.length - 1].focus();
@@ -2363,7 +2368,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             drawList2();
             drawProfile();
             const again = $(`#ssl [data-s="${cur}"]`);
-            if (again) again.focus();   // keyboard users keep their place in the list
+            if (again) again.focus({ preventScroll: true });   // keyboard users keep their place in the list
           };
           $('#add2').onclick = () => activityForm(null, cur, done);
         };
@@ -2384,15 +2389,15 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           const rows = pageRows(list, spg);
           $('#ssn').textContent = q
             ? `${fmtInt(list.length)} of ${fmtInt(S.length)} students match “${raw}”`
-            : `${fmtInt(S.length)} students · choose one, or search by name or student number`;
+            : `${fmtInt(S.length)} students`;
           $('#ssl').innerHTML = list.length
             ? rows
-                .map(
-                  x =>
-                    `<button type=button class="stu-item pick${x.id == cur ? ' sel' : ''}" data-s=${x.id} role=option aria-selected=${x.id == cur}><b>${esc(x.name)}</b><small>${esc(x.num || '—')} · ${esc(progShort(x.prog))} · ${yearLabel(x.yr)}</small></button>`
-                )
+                .map(x => {
+                  const on = x.id == cur;
+                  return `<div role=listitem><button type=button class="stu-row${on ? ' sel' : ''}" data-s=${x.id}${on ? ' aria-current=true' : ''} aria-label="${esc(x.name)}, ${esc(x.num || 'no student number')}, ${esc(progShort(x.prog))}, ${yearLabel(x.yr)}${on ? ', selected' : ''}"><span class=stu-n>${esc(x.name)}</span><span class=stu-no>${esc(x.num || '—')}</span><span class=stu-pg>${esc(progShort(x.prog))}</span><span class=stu-yr>${yearLabel(x.yr)}</span><span class=stu-end aria-hidden=true>${on ? '<span class=stu-tag>Selected</span>' : ''}<svg class=stu-chev viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span></button></div>`;
+                })
                 .join('')
-            : `<div class="stu-none text-muted small">No students match “${esc(raw)}”. Check the spelling or the student number. <button type=button class="btn btn-link btn-sm p-0 align-baseline" id=ssclr>Show all students</button></div>`;
+            : `<div class="stu-none text-muted">No students match “${esc(raw)}”. Check the spelling or the student number. <button type=button class="btn btn-link btn-sm p-0 align-baseline" id=ssclr>Show all students</button></div>`;
           const c = $('#ssclr');
           if (c)
             c.onclick = () => {
@@ -2703,7 +2708,8 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           $('#rt').innerHTML = rows.length
             ? tbl(
                 R0.cols,
-                rows.map(r => r.map(esc))
+                // student numbers and activity IDs stay on one line (they would otherwise break at the hyphens)
+                rows.map(r => r.map((c, i) => (/^(Student number|Activity ID)$/.test(R0.cols[i]) ? `<span class=text-nowrap>${esc(c)}</span>` : esc(c))))
               )
             : empty('file-earmark', 'No records match the selected report and filters.');
           $('#rfoot').textContent = R0.screen
@@ -3036,7 +3042,7 @@ function actTable(list, o = {}) {
   return tbl(
     [...(o.student ? ['ID', 'Student'] : []), 'Activity', 'Category', 'Level', 'Academic year', 'Status', ''],
     list.map(a => [
-      ...(o.student ? [actId(a), `${esc(studentName(a.sid))}<br><small class=text-muted>${a.sid}</small>`] : []),
+      ...(o.student ? [`<span class=text-nowrap>${actId(a)}</span>`, `${esc(studentName(a.sid))}<br><small class=text-muted>${a.sid}</small>`] : []),
       `<b>${esc(actTitle(a))}</b>${a.org || a.role ? `<br><small class=text-muted>${esc([a.org, a.role].filter(Boolean).join(' · '))}</small>` : ''}`,
       esc(a.cat),
       esc(a.level),
