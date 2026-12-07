@@ -366,6 +366,13 @@ code{color:var(--gold-ink);background:var(--ivory);border:1px solid var(--line);
 .attn:last-child{border-bottom:0}
 .attn b{font-family:var(--serif);font-size:1.05rem;color:var(--navy-900);margin-right:2px}
 .attn .pill{flex:none}
+/* Academic Records: student list + record details as one layout. Narrow list column, details take the rest;
+   on large screens the list uses the available window height. Stacked below 992px. */
+.rec-layout{display:grid;grid-template-columns:minmax(0,1fr);column-gap:20px}
+@media (min-width:992px){
+ .rec-layout{grid-template-columns:clamp(210px,27%,300px) minmax(0,1fr);align-items:start}
+ .rec-side .scroll{max-height:calc(100vh - var(--top-h) - 96px);min-height:260px}
+}
 .rec-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .list-group-item.pick{text-align:left;width:100%;border-color:var(--line)}
 .list-group-item.pick.sel{background:var(--primary-soft);border-left:3px solid var(--gold)}

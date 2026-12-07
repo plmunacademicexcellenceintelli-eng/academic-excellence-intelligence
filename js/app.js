@@ -1451,8 +1451,8 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
                   '<small>Use Add subject or Import CSV.</small>'
                 );
           $('#body').innerHTML =
-            `<div class=row><div class="col-lg-4 mb-3"><b>Students</b> <small class=text-muted>(${list.length})</small><div class="list-group scroll mt-2" role=listbox aria-label=Students>${list.map(x => `<button type=button class="list-group-item pick ${x.id == cur ? 'sel' : ''}" data-s=${x.id} role=option aria-selected=${x.id == cur}><b>${esc(x.name)}</b><br><small class=text-muted>${x.id} · ${esc(progShort(x.prog))} · ${yearLabel(x.yr)}</small></button>`).join('')}</div></div>
-  <div class=col-lg-8><b>Student information</b>${recordInfo(s)}
+            `<div class=rec-layout><div class="rec-side mb-3"><b>Students</b> <small class=text-muted>(${list.length})</small><div class="list-group scroll mt-2" role=listbox aria-label=Students>${list.map(x => `<button type=button class="list-group-item pick ${x.id == cur ? 'sel' : ''}" data-s=${x.id} role=option aria-selected=${x.id == cur}><b>${esc(x.name)}</b><br><small class=text-muted>${x.id} · ${esc(progShort(x.prog))} · ${yearLabel(x.yr)}</small></button>`).join('')}</div></div>
+  <div class=rec-main><b>Student information</b>${recordInfo(s)}
   <div class=mt-3><b>Semester history</b> <small class=text-muted>Oldest first. Use View grades to open a semester.</small>${historyTable(cur, tid, !!draft)}</div>
   <div id=grades class="rec-term mt-4">${
     isAll
