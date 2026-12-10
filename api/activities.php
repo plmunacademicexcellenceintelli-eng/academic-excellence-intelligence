@@ -1,7 +1,7 @@
 <?php
 /**
  * Co-curricular activities.
- *   GET                                                   Admin: every activity. Student: only their own. Registrar: refused (403).
+ *   GET                                                   Admin: every activity. Student: only their own. OSA: verified activities only (read-only). Registrar: refused (403).
  *   POST {action:"create", activity:{...}}                Admin (any student) or Student (own record, status Submitted)
  *   POST {action:"update", aid, activity:{...}}           Admin (any) or Student (own, while Submitted or Rejected)
  *   POST {action:"delete", aid}                           Admin (any) or Student (withdraw own, while Submitted or Rejected)
@@ -14,8 +14,10 @@ require dirname(__DIR__) . '/includes/bootstrap.php';
 require_once dirname(__DIR__) . '/includes/api_helpers.php';
 
 $user = require_api_access(null);
-// Co-curricular activities belong to the Admin and Student portals. The read-only Registrar has no access (GET or POST).
-if ($user['role_key'] !== ROLE_ADMIN && $user['role_key'] !== ROLE_STUDENT) {
+// Co-curricular activities belong to the Admin and Student portals. OSA may only READ the verified activities (GET).
+// The read-only Registrar has no access (GET or POST). OSA POST requests are refused below.
+$osaRead = $user['role_key'] === ROLE_OSA && $_SERVER['REQUEST_METHOD'] === 'GET';
+if ($user['role_key'] !== ROLE_ADMIN && $user['role_key'] !== ROLE_STUDENT && !$osaRead) {
     json_response(['error' => 'Your account does not have permission for this action.'], 403);
 }
 if (!m4_ready()) {

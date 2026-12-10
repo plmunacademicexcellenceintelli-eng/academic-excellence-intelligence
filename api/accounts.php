@@ -5,6 +5,7 @@
  *   POST action=create_student   student_id           -> creates the sign-in account for an existing Module 1 student
  *                                                       record (username = student number); temporary password returned once
  *   POST action=create_registrar username, full_name, email(optional) -> creates a read-only Registrar account;
+ *   POST action=create_osa       username, full_name, email(optional) -> creates a read-only OSA account;
  *                                                       temporary password returned once (must be changed at first sign-in)
  *   POST action=reset_password   user_id               -> new temporary password, returned once (any account, incl. Registrar)
  *   POST action=set_active       user_id, active=0|1
@@ -64,6 +65,11 @@ try {
                                           isset($_POST['email']) ? (string)$_POST['email'] : null);
             json_response(['ok' => true, 'username' => $r['username'], 'tempPassword' => $r['temp_password'],
                            'message' => 'Registrar account created.']);
+        case 'create_osa':
+            $r = create_osa_account((string)($_POST['username'] ?? ''), (string)($_POST['full_name'] ?? ''),
+                                    isset($_POST['email']) ? (string)$_POST['email'] : null);
+            json_response(['ok' => true, 'username' => $r['username'], 'tempPassword' => $r['temp_password'],
+                           'message' => 'OSA account created.']);
         case 'reset_password':
             if ($userId === (int)$admin['user_id']) {
                 // A reset ends every session of the account (auth.php), so a self-reset would sign this Admin out
