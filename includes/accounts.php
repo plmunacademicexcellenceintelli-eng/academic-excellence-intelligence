@@ -302,11 +302,75 @@ function create_student_logins_bulk(string|array $programs, string $token): arra
     ];
 }
 
+/**
+ * True when users.deleted_at exists (database/migrations/2026_12_account_soft_delete.sql). Until that update is
+ * applied the application keeps working and Delete Account is refused. Checked once per request.
+ * Call it BEFORE a transaction starts: on PostgreSQL a failed query would abort the open transaction.
+ */
+function users_has_deleted_at(): bool
+{
+    static $has = null;
+    if ($has === null) {
+        try { db()->query('SELECT deleted_at FROM users LIMIT 0'); $has = true; }
+        catch (PDOException $e) { $has = false; }
+    }
+    return $has;
+}
+
+/** Deleted accounts are permanent: they cannot be reset, activated or deactivated. */
+function refuse_deleted_account(int $userId): void
+{
+    if (!users_has_deleted_at()) {
+        return;
+    }
+    $st = db()->prepare('SELECT 1 FROM users WHERE user_id = ? AND deleted_at IS NOT NULL');
+    $st->execute([$userId]);
+    if ($st->fetchColumn()) {
+        throw new AccountError('This account has been deleted and can no longer be changed.');
+    }
+}
+
+/**
+ * Soft delete of a STUDENT sign-in account: sets users.deleted_at and is_active = 0. No row is removed, so the
+ * student profile, academic records, activities and honors history stay as they are. Admin accounts are refused.
+ */
+function delete_student_account(int $userId, int $actingUserId): void
+{
+    if (!users_has_deleted_at()) {
+        throw new AccountError('Delete Account is not available yet: apply the account soft-delete database update first.');
+    }
+    if ($userId === $actingUserId) {
+        throw new AccountError('You cannot delete your own account.');
+    }
+    $st = db()->prepare('SELECT r.role_key, u.deleted_at FROM users u JOIN roles r ON r.role_id = u.role_id WHERE u.user_id = ?');
+    $st->execute([$userId]);
+    $row = $st->fetch();
+    if (!$row) {
+        throw new AccountError('Account not found.');
+    }
+    if ($row['role_key'] !== ROLE_STUDENT) {
+        throw new AccountError('Administrator accounts cannot be deleted.');
+    }
+    if ($row['deleted_at'] !== null) {
+        throw new AccountError('This account has already been deleted.');
+    }
+    $now = now_sql();
+    // The role is checked again inside the UPDATE, so only a student account can ever be marked.
+    $up = db()->prepare('UPDATE users SET deleted_at = ?, is_active = 0, updated_at = ?
+                          WHERE user_id = ? AND role_id = ? AND deleted_at IS NULL');
+    $up->execute([$now, $now, $userId, role_id(ROLE_STUDENT)]);
+    if ($up->rowCount() !== 1) {
+        throw new AccountError('The account was changed just now. Reload and try again.');
+    }
+}
+
 /** All accounts for the Admin panel (no password hashes). */
 function list_accounts(): array
 {
+    $deleted = users_has_deleted_at() ? 'u.deleted_at' : 'NULL AS deleted_at';
     return db()->query(
         'SELECT u.user_id, u.username, u.full_name, u.email, u.is_active, u.must_change_password, u.last_login_at, u.created_at,
+                ' . $deleted . ',
                 r.role_key, s.student_id, s.student_number, s.last_name, s.first_name, s.middle_name, s.program, s.year_level, s.section
            FROM users u
            JOIN roles r ON r.role_id = u.role_id
@@ -324,6 +388,7 @@ function reset_account_password(int $userId, ?string $newPassword = null): strin
     if ($username === false) {
         throw new AccountError('Account not found.');
     }
+    refuse_deleted_account($userId);
     $temp = $newPassword ?? generate_temp_password();
     if ($p = password_problem($temp, (string)$username)) {
         throw new AccountError($p);
@@ -340,7 +405,10 @@ function set_account_active(int $userId, bool $active, int $actingUserId): void
     if ($userId === $actingUserId && !$active) {
         throw new AccountError('You cannot deactivate your own account.');
     }
-    $st = db()->prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE user_id = ?');
+    refuse_deleted_account($userId);
+    // The extra condition stops an Activate that arrives at the same moment as a deletion.
+    $notDeleted = users_has_deleted_at() ? ' AND deleted_at IS NULL' : '';
+    $st = db()->prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE user_id = ?' . $notDeleted);
     $st->execute([$active ? 1 : 0, now_sql(), $userId]);
     if ($st->rowCount() === 0) {
         $chk = db()->prepare('SELECT 1 FROM users WHERE user_id = ?');

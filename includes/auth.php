@@ -20,8 +20,9 @@ function find_account(string $column, string|int $value): ?array
     if (!in_array($column, ['u.user_id', 'u.username'], true)) {
         throw new InvalidArgumentException('Unsupported lookup column');
     }
+    $deleted = users_has_deleted_at() ? 'u.deleted_at' : 'NULL AS deleted_at';
     $st = db()->prepare(
-        "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.is_active,
+        "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.is_active, $deleted,
                 u.must_change_password, u.last_login_at, r.role_key,
                 s.student_id, s.student_number, s.last_name, s.first_name, s.middle_name,
                 s.program, s.year_level, s.section, s.status AS student_status, s.prototype_ref
@@ -79,6 +80,10 @@ function attempt_login(string $identifier, string $password): array
     if (!$valid) {
         record_login_attempt($key, $ip, false);
         return ['ok' => false, 'error' => LOGIN_FAILED_MESSAGE];
+    }
+    if ($user['deleted_at'] !== null) {
+        record_login_attempt($key, $ip, false);
+        return ['ok' => false, 'error' => 'This account has been deleted. Please contact the system administrator.'];
     }
     if ((int)$user['is_active'] !== 1) {
         record_login_attempt($key, $ip, false);
@@ -138,9 +143,9 @@ function current_user(?string &$reason = null): ?array
             $cachedReason = 'expired';
         } else {
             $user = find_account('u.user_id', (int)$_SESSION['user_id']);
-            // Revoked when: account removed or deactivated, student no longer linked, or the password was changed or
+            // Revoked when: account removed, deleted or deactivated, student no longer linked, or the password was changed or
             // reset since this session signed in (fingerprint differs).
-            if ($user === null || (int)$user['is_active'] !== 1
+            if ($user === null || $user['deleted_at'] !== null || (int)$user['is_active'] !== 1
                 || ($user['role_key'] === ROLE_STUDENT && empty($user['student_id']))
                 || !hash_equals((string)($_SESSION['pw'] ?? ''), password_fingerprint((string)$user['password_hash']))) {
                 session_end_completely();
