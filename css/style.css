@@ -552,7 +552,7 @@ l-ring-2,l-line-wobble{display:inline-flex}
 }
 /* Settings > User accounts: usernames (student numbers) and action buttons stay on one line */
 #accTable td:first-child{white-space:nowrap}
-@media (min-width:1200px){#accTable .acc-reset,#accTable .acc-act{white-space:nowrap}}
+@media (min-width:1200px){#accTable .acc-reset,#accTable .acc-act,#accTable .acc-del{white-space:nowrap}}
 @media (max-width:991.98px){#accTable th,#accTable td{padding-left:8px;padding-right:8px}}
 /* Honors requirement checklists on phones: the note goes under the requirement instead of a narrow third column */
 @media (max-width:575.98px){
