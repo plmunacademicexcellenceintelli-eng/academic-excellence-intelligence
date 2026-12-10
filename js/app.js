@@ -967,12 +967,15 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           pg = pagerState();
         let sk = 'id',
           sd = 1;
+        // Keep archived students in the shared S dataset for historical analytics; hide them only in this active list.
+        const activeStudents = () => S.filter(s => !s.archived);
         const fill = () => {
-          fillSelect('fd', progPairs(S), 'All programs');
-          fillSelect('fy', yearPairs(S), 'All year levels');
+          const active = activeStudents();
+          fillSelect('fd', progPairs(active), 'All programs');
+          fillSelect('fy', yearPairs(active), 'All year levels');
           fillSelect(
             'fs',
-            [...new Set(S.map(s => s.sec))].sort().map(x => [x, 'Section ' + x]),
+            [...new Set(active.map(s => s.sec))].sort().map(x => [x, 'Section ' + x]),
             'All sections'
           );
         };
@@ -983,7 +986,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
             c = $('#fs').value,
             fa = $('#fas').value,
             stt = $('#fst').value;
-          const r = S.filter(
+          const r = activeStudents().filter(
             s =>
               (!q ||
                 s.name.toLowerCase().includes(q) ||
@@ -1011,7 +1014,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
               standingCell(s),
               acadCell(s),
               acctPill(s),
-              `<button class="btn btn-sm btn-o" data-v=${s.id} title="View" aria-label="View ${esc(s.name)}"><i class="bi bi-eye"></i></button> <button class="btn btn-sm btn-o" data-e=${s.id} title="Edit" aria-label="Edit ${esc(s.name)}"><i class="bi bi-pencil"></i></button>`,
+              `<button class="btn btn-sm btn-o" data-v=${s.id} title="View" aria-label="View ${esc(s.name)}"><i class="bi bi-eye"></i></button> <button class="btn btn-sm btn-o" data-e=${s.id} title="Edit" aria-label="Edit ${esc(s.name)}"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-o text-danger" data-archive=${s.id} title="Archive" aria-label="Archive ${esc(s.name)}"><i class="bi bi-archive"></i></button>`,
             ]);
           $('#tb').innerHTML = r.length
             ? tbl(
@@ -1049,6 +1052,7 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           });
           $$('[data-v]').forEach(b => (b.onclick = () => view(+b.dataset.v)));
           $$('[data-e]').forEach(b => (b.onclick = () => form(S.find(x => x.id == +b.dataset.e))));
+          $('#tb').querySelectorAll('[data-archive]').forEach(b => (b.onclick = () => archive(+b.dataset.archive)));
           const c2 = $('#clr2');
           if (c2) c2.onclick = clear;
         };
@@ -1056,6 +1060,29 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
           ['q', 'fd', 'fy', 'fs', 'fas', 'fst'].forEach(x => ($('#' + x).value = ''));
           pg.page = 1;
           draw();
+        };
+        const archive = id => {
+          const s = S.find(x => x.id == id && !x.archived);
+          if (!s) return;
+          const warning = `Archive ${s.name} (${s.num || 'Student ID ' + s.id})?
+
+This removes the profile from the active Student Management list. If a login account is linked, it will be blocked from signing in. Grades, GWA history, academic records, activities, and historical analytics will be preserved. This action has no Restore button.`;
+          if (!confirm(warning)) return;
+          post(AUTH.urls.students, { action: 'archive', student_id: id })
+            .then(j => {
+              fill();
+              pg.page = 1;
+              draw();
+              hideModal();
+              flash(esc(j.message));
+            })
+            .catch(x => {
+              if ($('#m').classList.contains('show')) {
+                $('#mb').insertAdjacentHTML('afterbegin', `<div class="alert alert-danger py-2" role=alert>${errList(x)}</div>`);
+              } else {
+                flash(errList(x), 'danger');
+              }
+            });
         };
         const view = id => {
           const s = S.find(x => x.id == id),
@@ -1074,9 +1101,11 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
         )
       : '<p class="small text-muted mt-2">No grades recorded yet.</p>'
   }</div></div>
-  <div class="d-flex flex-wrap justify-content-end gap-2 mt-3"><a class="btn btn-o" href="academic-records.php?id=${s.id}">Academic records</a><a class="btn btn-o" href="cocurricular.php?id=${s.id}">Co-curricular activities</a><button class="btn btn-p" id=ve><i class="bi bi-pencil"></i> Edit</button></div>`
+  <div class="d-flex flex-wrap justify-content-end gap-2 mt-3"><a class="btn btn-o" href="academic-records.php?id=${s.id}">Academic records</a><a class="btn btn-o" href="cocurricular.php?id=${s.id}">Co-curricular activities</a>${s.archived ? '<span class="badge text-bg-secondary align-self-center">Archived</span>' : '<button class="btn btn-o text-danger" id=va><i class="bi bi-archive"></i> Archive</button>'}<button class="btn btn-p" id=ve><i class="bi bi-pencil"></i> Edit</button></div>`
           );
           $('#ve').onclick = () => form(s);
+          const archiveButton = $('#va');
+          if (archiveButton) archiveButton.onclick = () => archive(id);
         };
         const sel = (id, pairs, v) =>
           `<select id=${id} class=form-select required>${pairs.map(([k, l]) => `<option value="${esc(k)}" ${String(k) == String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
