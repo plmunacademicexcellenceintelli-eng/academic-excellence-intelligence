@@ -230,8 +230,10 @@ function m1_display_name(string $last, string $first, ?string $middle): string
 /** Student rows in the shape the screens use (js/data.js S[]). $onlyId = one student only. */
 function m1_students(?int $onlyId = null): array
 {
+    $withArchive = m1_students_has_column('archived_at');
     $sql = 'SELECT student_id, user_id, student_number, last_name, first_name, middle_name, program, year_level, section,
-                   standing, status, ' . (m1_has_academic_status() ? 'academic_status' : 'NULL AS academic_status') . '
+                   standing, status, ' . (m1_has_academic_status() ? 'academic_status' : 'NULL AS academic_status') . ', '
+         . ($withArchive ? 'archived_at' : 'NULL AS archived_at') . '
               FROM students' . ($onlyId !== null ? ' WHERE student_id = ?' : '') . ' ORDER BY student_id';
     $st = db()->prepare($sql);
     $st->execute($onlyId !== null ? [$onlyId] : []);
@@ -249,6 +251,7 @@ function m1_students(?int $onlyId = null): array
         'status'     => $s['status'],                 // account status: Active / Inactive
         'acad'       => ($s['academic_status'] ?? '') !== '' ? $s['academic_status'] : null,   // academic status; null = not recorded
         'hasAccount' => $s['user_id'] !== null,
+        'archived'   => $s['archived_at'] !== null,
     ], $st->fetchAll());
 }
 
@@ -526,6 +529,62 @@ function m1_write_student(array $v, bool $isNew): string
             ->execute([m1_display_name($v['last_name'], $v['first_name'], $v['middle_name']), $now, $existing['user_id']]);
     }
     return 'updated';
+}
+
+/** Archive a student profile and soft-delete its linked student login in one transaction. */
+function m1_archive_student(int $studentId): void
+{
+    // Check optional schema before opening the transaction; a failed PostgreSQL probe aborts its transaction.
+    if (!m1_students_has_column('archived_at')) {
+        throw new AccountError('Student archiving is not available yet. Apply the student archive database migration first.');
+    }
+    // Probe before the transaction (important for PostgreSQL); this column is required only when a login is linked.
+    $hasAccountSoftDelete = users_has_deleted_at();
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT user_id, archived_at FROM students WHERE student_id = ? FOR UPDATE');
+        $st->execute([$studentId]);
+        $student = $st->fetch();
+        if (!$student) {
+            throw new AccountError('Student profile not found. Reload the page and try again.');
+        }
+        if ($student['archived_at'] !== null) {
+            throw new AccountError('This student profile has already been archived.');
+        }
+
+        $now = now_sql();
+        $upStudent = $pdo->prepare('UPDATE students SET archived_at = ?, updated_at = ? WHERE student_id = ? AND archived_at IS NULL');
+        $upStudent->execute([$now, $now, $studentId]);
+        if ($upStudent->rowCount() !== 1) {
+            throw new AccountError('The student profile was changed just now. Reload and try again.');
+        }
+
+        // Students without login accounts can still be archived. Existing deleted accounts are left entirely unchanged.
+        if ($student['user_id'] !== null) {
+            if (!$hasAccountSoftDelete) {
+                throw new AccountError('This student has a linked login account, so archiving requires the account soft-delete database update first.');
+            }
+            $account = $pdo->prepare('SELECT r.role_key, u.deleted_at FROM users u JOIN roles r ON r.role_id = u.role_id WHERE u.user_id = ? FOR UPDATE');
+            $account->execute([(int)$student['user_id']]);
+            $linked = $account->fetch();
+            if (!$linked || $linked['role_key'] !== ROLE_STUDENT) {
+                throw new AccountError('The linked login account is missing or is not a student account. No changes were saved.');
+            }
+            if ($linked['deleted_at'] === null) {
+                $upAccount = $pdo->prepare('UPDATE users SET deleted_at = ?, is_active = 0, updated_at = ? WHERE user_id = ? AND deleted_at IS NULL');
+                $upAccount->execute([$now, $now, (int)$student['user_id']]);
+                if ($upAccount->rowCount() !== 1) {
+                    throw new AccountError('The linked account was changed just now. No changes were saved; reload and try again.');
+                }
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
 }
 
 /** Add Student / Edit Student form. */
