@@ -31,6 +31,7 @@ const TITLE = (window.AEI_BOOT && window.AEI_BOOT.title) || {
 const AUTH = window.AEI_BOOT || { user: {}, urls: {} },
   A = D.role == 'admin',
   RG = D.role == 'registrar', // Registrar: read-only staff portal (the server enforces the read-only rule)
+  O = D.role == 'osa', // Office of Student Affairs: read-only portal (the server enforces the read-only rule)
   DEMO = !!AUTH.demo;
 const ME = A ? null : S.find(x => AUTH.user.student && x.id === AUTH.user.student.studentId) || null;
 
@@ -127,6 +128,13 @@ const NAV = A
       ['reports', 'Reports', 'file-earmark-text'],
       ['settings', 'Settings', 'gear'],
     ]
+  : O
+  ? [
+      ['o-dashboard', 'Dashboard', 'house-door'],
+      ['o-students', 'Student profiles', 'people'],
+      ['o-honors', 'Honors & Awards', 'trophy'],
+      ['o-cocurricular', 'Co-Curricular Activities', 'person-badge'],
+    ]
   : RG
   ? [
       ['r-dashboard', 'Dashboard', 'house-door'],
@@ -151,6 +159,8 @@ const NAV_GROUPS = A
       honors: 'Achievement and analytics',
       reports: 'Administration',
     }
+  : O
+  ? { 'o-dashboard': 'Overview', 'o-students': 'Student records', 'o-honors': 'Achievement', 'o-cocurricular': 'Activities' }
   : RG
   ? { 'r-dashboard': 'Overview', 'r-students': 'Student records', 'r-reports': 'Reports' }
   : { 's-dashboard': 'Overview', 's-profile': 'My records', 's-honors': 'Achievement', 's-notifications': 'Account' };
@@ -167,6 +177,10 @@ const DESC = {
   'r-students': 'View student profiles. Read-only.',
   'r-records': 'View subject grades, units and semester GWA for each academic term. Read-only.',
   'r-reports': 'Historical semester reports and CSV export.',
+  'o-dashboard': 'Honors screening and verified activities at a glance (read-only).',
+  'o-students': 'View student profiles and honors screening. Read-only.',
+  'o-honors': 'Preliminary Latin Honors and Dean\'s List screening results. Read-only.',
+  'o-cocurricular': 'Verified co-curricular activities of students. Read-only.',
   's-dashboard': 'Your academic summary.',
   's-profile': 'Your student information.',
   's-records': 'Your subject grades and semester GWA.',
@@ -176,7 +190,7 @@ const DESC = {
   's-notifications': 'Updates based on your records.',
   's-settings': 'Your account and display preferences.',
 };
-const UKEY = A ? 'aei_user_admin' : RG ? 'aei_user_registrar' : 'aei_user_student',
+const UKEY = A ? 'aei_user_admin' : RG ? 'aei_user_registrar' : O ? 'aei_user_osa' : 'aei_user_student',
   getUser = () => {
     try {
       return JSON.parse(localStorage.getItem(UKEY) || '{}') || {};
@@ -184,7 +198,7 @@ const UKEY = A ? 'aei_user_admin' : RG ? 'aei_user_registrar' : 'aei_user_studen
       return {};
     }
   };
-const KEY = (A ? '' : RG ? 'r-' : 's-') + D.page,
+const KEY = (A ? '' : RG ? 'r-' : O ? 'o-' : 's-') + D.page,
   PAGE = (NAV.find(n => n[0] == KEY) || [0, 'AEI'])[1];
 
 // ---- Small building blocks ----
@@ -822,6 +836,38 @@ const studentNotes = () => {
 // =====================================================================================
 // Pages
 // =====================================================================================
+// ---- Office of Student Affairs (OSA) portal: READ-ONLY ----
+// The OSA pages only read the datasets the server sent (S, R, TERMS, verified activities) and show summaries.
+// They contain no form, no Save/Edit/Archive/Delete button and never call a write endpoint. The server refuses
+// every write for OSA (api/accounts.php, api/students.php, api/records.php, api/activities.php).
+const OSA_ACTIVE = () => S.filter(s => !s.archived);
+// OSA receives NO raw subject grades. The server computed the honors screening and academic summaries of every
+// student (includes/osa_screening.php, same rules as js/data.js) and sent only those results in M1.osa.screen.
+// The OSA pages read these results; they never run the screening rules on subject records.
+const OSA_SCREEN = (M1.osa && M1.osa.screen) || {};
+const osaOf = s => OSA_SCREEN[s.id] || null;
+// Honors screening of one student: Latin Honors (all recorded terms) and Dean's List (latest semester with grades).
+const osaHonors = s => {
+  const o = osaOf(s);
+  return { lat: o ? o.lat : { key: 'review', summary: '', checks: [] }, dean: o ? o.dean : null, term: o ? o.latestTerm : null };
+};
+// Latest semester GWA (null when there are no grades yet), academic standing and GWA history from the server summaries.
+const osaGwa = s => (osaOf(s) ? osaOf(s).gwa : null);
+const osaStanding = s =>
+  (osaOf(s) && osaOf(s).standing) || { key: 'insufficient', label: STANDING_EVAL.insufficient[0], color: STANDING_EVAL.insufficient[1], note: '', recorded: null, term: null };
+const osaHistory = s => (osaOf(s) ? osaOf(s).history : []);
+// Preliminary Latin Honors candidate and Dean's List candidate are counted SEPARATELY (never combined).
+const osaLatinCandidate = h => h.lat.key == 'candidate';
+const osaDeansCandidate = h => !!h.dean && h.dean.key == 'candidate';
+// Verified co-curricular activities of one student (the server sends only verified activities to OSA).
+const osaVerified = sid => ACTS.filter(a => a.sid == sid && a.ver == 'Verified');
+const osaPill = st => pill(st[0], st[1]);
+// Standing cell for the OSA student table (same look as standingCell(), but from the server summary).
+const osaStandingCell = s => {
+  const x = osaStanding(s);
+  return `<span title="${esc(x.note)}">${pill(x.label, x.color)}</span>${x.recorded ? `<br><small class=text-muted>Recorded: ${esc(x.recorded)}</small>` : ''}`;
+};
+
 const P = {
   // ---------------------------------------------------------------- Admin: Dashboard
   dashboard() {
@@ -3183,6 +3229,298 @@ ${lt && R.some(counted) ? termBadge(lt) : ''}</section>
     };
   },
 
+  // ---------------------------------------------------------------- Office of Student Affairs (READ-ONLY)
+  // Read-only pages: they show the datasets the server sent and contain no form and no write button.
+  'o-dashboard'() {
+    return {
+      h: `<section class=term-band aria-label="Overview"><div><h2>Overview</h2><p>Honors screening and verified co-curricular activities from the records in the system. Read-only.</p></div></section>
+<div id=kp class="row kpi-ledger"></div>
+<div class="row g-3 dash-row"><div class=col-lg-6 id=w1></div><div class=col-lg-6 id=w2></div></div>
+<div class="row g-3 dash-row"><div class=col-lg-6 id=w3></div><div class=col-lg-6 id=w4></div></div>
+<div class=panel><div class=chart-head><b>Holistic evaluation</b><small>Not available</small></div><p class="small mb-0">Holistic evaluation data is not currently available in AEI, so no holistic figures are shown. Verified co-curricular activities are listed on the Co-Curricular Activities page.</p></div>
+${DISC}
+<p class="small text-muted mb-0">Counts cover active (non-archived) students. Honors results are preliminary screening results from the existing honors rules, not official decisions.</p>`,
+      i() {
+        const act = OSA_ACTIVE(),
+          hon = act.map(s => osaHonors(s)),
+          latin = hon.filter(osaLatinCandidate).length,
+          deans = hon.filter(osaDeansCandidate).length,
+          ids = new Set(act.map(s => s.id)),
+          verified = ACTS.filter(a => a.ver == 'Verified' && ids.has(a.sid)),
+          withVerified = act.filter(s => osaVerified(s.id).length).length,
+          groups = Object.keys(CO_GROUPS).map(g => [g, verified.filter(a => CO_GROUPS[g].includes(a.cat)).length]);
+        $('#kp').innerHTML =
+          kpi('people', 'Active students', fmtInt(act.length), 'Archived profiles not included') +
+          kpi('trophy', "Dean's List candidates", fmtInt(deans), 'Latest semester with grades · preliminary') +
+          kpi('award', 'Preliminary Latin Honors candidates', fmtInt(latin), 'From recorded grades · not an official award') +
+          kpi('patch-check', 'Verified activities', fmtInt(verified.length), `${fmtInt(withVerified)} ${pl(withVerified, 'student has', 'students have')} at least one`);
+
+        $('#w1').innerHTML = chartPanel('c1', 'Latin Honors screening', 'Preliminary results · active students', 240);
+        $('#w2').innerHTML = chartPanel('c2', "Dean's List screening", 'Latest semester with grades · active students', 240);
+        $('#w3').innerHTML = chartPanel('c3', 'Verified activities by group', 'Verified activities of active students', 240);
+        $('#w4').innerHTML = `<div class=panel><div class=chart-head><b>Student participation summary</b><small>Verified co-curricular activities only</small></div>
+<dl class="kv kv-1 mt-2 mb-0"><div><dt>Students with a verified activity</dt><dd>${fmtInt(withVerified)} of ${fmtInt(act.length)}</dd></div><div><dt>Students with no verified activity yet</dt><dd>${fmtInt(act.length - withVerified)}</dd></div><div><dt>Verified activities</dt><dd>${fmtInt(verified.length)}</dd></div></dl>${CO.ready ? '' : '<p class="small text-muted mt-2 mb-0">Co-curricular records are not available yet.</p>'}</div>`;
+
+        const LK = ['candidate', 'review', 'notmet', 'scope'],
+          DK = ['candidate', 'review', 'scope'];
+        if (act.length) hbar('c1', LK.map(k => STATUS[k][0]), LK.map(k => hon.filter(h => h.lat.key == k).length), [PAL.green, PAL.gold, PAL.stone, PAL.steel]);
+        else noData('c1', 'No active students.');
+        if (act.length) hbar('c2', DK.map(k => STATUS[k][0]), DK.map(k => hon.filter(h => h.dean && h.dean.key == k).length), [PAL.green, PAL.gold, PAL.steel]);
+        else noData('c2', 'No active students.');
+        if (verified.length) hbar('c3', groups.map(g => g[0]), groups.map(g => g[1]), [PAL.navy, PAL.steel, PAL.green, PAL.gold, PAL.stone]);
+        else noData('c3', 'No verified activities yet.');
+      },
+    };
+  },
+
+  'o-students'() {
+    return {
+      h: `<div class=panel>
+<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name or student number" title="Search by name, student number or system ID"></div></div>
+<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fy class=form-select aria-label="Year level"></select></div><div class="col-6 col-md-auto"><select id=fh class=form-select aria-label="Latin Honors screening"></select></div>
+<div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
+<div id=tb></div><div id=pgr></div></div>`,
+      i() {
+        const KEYS = ['num', 'name', 'prog', 'yr', 'gwa', 'stand', 'hon', 'acts'],
+          pg = pagerState(),
+          cache = new Map(),
+          honOf = s => {
+            if (!cache.has(s.id)) cache.set(s.id, osaHonors(s));
+            return cache.get(s.id);
+          };
+        let sk = 'id',
+          sd = 1;
+        fillSelect('fd', progPairs(S), 'All programs');
+        fillSelect('fy', yearPairs(S), 'All year levels');
+        fillSelect('fh', [['candidate', STATUS.candidate[0]], ['review', STATUS.review[0]], ['notmet', STATUS.notmet[0]], ['scope', STATUS.scope[0]]], 'All Latin Honors results');
+        const draw = () => {
+          const q = $('#q').value.trim().toLowerCase(),
+            d = $('#fd').value,
+            y = $('#fy').value,
+            h = $('#fh').value;
+          const r = OSA_ACTIVE()
+            .filter(
+              s =>
+                (!q || s.name.toLowerCase().includes(q) || String(s.id).includes(q) || String(s.num || '').toLowerCase().includes(q)) &&
+                (!d || s.prog == d) &&
+                (!y || s.yr == y) &&
+                (!h || honOf(s).lat.key == h)
+            )
+            .map(s => ({ ...s, gwa: osaGwa(s), stand: osaStanding(s).label, hon: honOf(s).lat.key, acts: osaVerified(s.id).length }));
+          r.sort((a, b) => {
+            const x = a[sk],
+              z = b[sk];
+            return (x == null ? 1 : z == null ? -1 : x > z ? 1 : x < z ? -1 : 0) * sd;
+          });
+          const rows = pageRows(r, pg).map(s => [
+            `<span class=text-nowrap>${esc(s.num || '—')}</span><br><small class=text-muted title="${esc(ID_HELP)}">ID ${s.id}</small>`,
+            `<b>${esc(s.name)}</b>`,
+            `<span title="${esc(progName(s.prog))}">${esc(progShort(s.prog))}</span>`,
+            yearLabel(s.yr),
+            fx(s.gwa),
+            osaStandingCell(s),
+            osaPill(statusOf(honOf(s).lat)),
+            s.acts,
+            `<button class="btn btn-sm btn-o" data-v=${s.id} title="View" aria-label="View ${esc(s.name)}"><i class="bi bi-eye"></i></button>`,
+          ]);
+          $('#tb').innerHTML = r.length
+            ? tbl(['Student number', 'Name', 'Program', 'Year level', 'Latest GWA', 'Academic standing', 'Latin Honors screening', 'Verified activities', 'Actions'], rows)
+            : empty('search', 'No students match your search or filters.', '<button class="btn btn-o" id=clr2>Clear filters</button>');
+          $('#pgr').innerHTML = pagerHtml(pg, r.length, 'Students');
+          bindPager($('#pgr'), pg, draw);
+          $$('th.s').forEach(th => {
+            const k = KEYS[th.dataset.i];
+            if (k) {
+              th.classList.toggle('sorted', k == sk);
+              th.onclick = () => {
+                sd = sk == k ? -sd : 1;
+                sk = k;
+                pg.page = 1;
+                draw();
+              };
+            }
+          });
+          $$('[data-v]').forEach(b => (b.onclick = () => view(+b.dataset.v)));
+          const c2 = $('#clr2');
+          if (c2) c2.onclick = clear;
+        };
+        const clear = () => {
+          ['q', 'fd', 'fy', 'fh'].forEach(x => ($('#' + x).value = ''));
+          pg.page = 1;
+          draw();
+        };
+        // Read-only profile summary: information, GWA history, Latin Honors checklist and verified activities.
+        const view = id => {
+          const s = S.find(x => x.id == id),
+            h = honOf(s),
+            sg = osaStanding(s),
+            hist = osaHistory(s),
+            acts = osaVerified(s.id),
+            checks = h.lat.checks || [];
+          modal(
+            'Student profile',
+            `<div class=row><div class="col-md-6"><h5 class=mb-1>${esc(s.name)}</h5><p class="text-muted mb-2">${esc(progName(s.prog))}<br>${yearLabel(s.yr)} · Section ${esc(s.sec)}</p>
+<dl class="kv kv-1"><div><dt>Student number</dt><dd>${esc(s.num || '—')}</dd></div><div><dt>${ID_LABEL}</dt><dd>${s.id}</dd></div><div><dt>Academic standing</dt><dd>${pill(sg.label, sg.color)}</dd></div><div><dt>Latin Honors screening</dt><dd>${osaPill(statusOf(h.lat))}</dd></div></dl>
+<p class="small mb-2">${esc(h.lat.summary || '')}</p>
+${checks.length ? tbl(['Latin Honors requirement', 'Result'], checks.map(c => [esc(c.name), pill(CHK[c.status][0], CHK[c.status][1])])) : ''}</div>
+<div class="col-md-6"><b>GWA history</b>${
+              hist.length
+                ? tbl(['Academic term', 'GWA'], hist.map(t => [esc(t.name), fx(t.gwa)]))
+                : '<p class="small text-muted mt-2">No grades recorded yet.</p>'
+            }<b class="d-block mt-3">Verified co-curricular activities</b>${
+              acts.length
+                ? tbl(['Activity', 'Category', 'Level'], acts.map(a => [esc(actTitle(a)), esc(a.cat), esc(a.level)]))
+                : '<p class="small text-muted mt-2">No verified activities yet.</p>'
+            }</div></div>`
+          );
+        };
+        ['q', 'fd', 'fy', 'fh'].forEach(
+          x =>
+            ($('#' + x).oninput = () => {
+              pg.page = 1;
+              draw();
+            })
+        );
+        $('#clr').onclick = clear;
+        draw();
+      },
+    };
+  },
+
+  'o-honors'() {
+    return {
+      h: `<div class=panel>${DISC}
+<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by name or student number"></div></div>
+<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fh class=form-select aria-label="Latin Honors result"></select></div><div class="col-6 col-md-auto"><select id=fn class=form-select aria-label="Dean's List result"></select></div>
+<div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
+<div id=sum class="row g-2 mb-3"></div>
+<div id=tb></div><div id=pgr></div></div>`,
+      i() {
+        const pg = pagerState(),
+          cache = new Map(),
+          honOf = s => {
+            if (!cache.has(s.id)) cache.set(s.id, osaHonors(s));
+            return cache.get(s.id);
+          };
+        fillSelect('fd', progPairs(S), 'All programs');
+        fillSelect('fh', [['candidate', STATUS.candidate[0]], ['review', STATUS.review[0]], ['notmet', STATUS.notmet[0]], ['scope', STATUS.scope[0]]], 'All Latin Honors results');
+        fillSelect('fn', [['candidate', 'Meets recorded criteria'], ['review', STATUS.review[0]], ['scope', STATUS.scope[0]]], "All Dean's List results");
+        const draw = () => {
+          const q = $('#q').value.trim().toLowerCase(),
+            d = $('#fd').value,
+            h = $('#fh').value,
+            n = $('#fn').value;
+          const act = OSA_ACTIVE(),
+            all = act.map(s => ({ s, ...honOf(s) }));
+          const r = all.filter(
+            x =>
+              (!q || x.s.name.toLowerCase().includes(q) || String(x.s.num || '').toLowerCase().includes(q)) &&
+              (!d || x.s.prog == d) &&
+              (!h || x.lat.key == h) &&
+              (!n || (x.dean && x.dean.key == n))
+          );
+          const lat = all.filter(osaLatinCandidate).length,
+            dean = all.filter(osaDeansCandidate).length;
+          const box = (label, v) => `<div class="col-6 col-md-3"><div class=stat>${label}<b>${fmtInt(v)}</b></div></div>`;
+          $('#sum').innerHTML =
+            box('Preliminary Latin Honors candidates', lat) + box("Dean's List candidates", dean) + box('Active students', act.length);
+          $('#tb').innerHTML = r.length
+            ? tbl(
+                ['Student number', 'Name', 'Program', 'Latest GWA', 'Latin Honors screening', "Dean's List (latest semester)"],
+                pageRows(r, pg).map(x => [
+                  `<span class=text-nowrap>${esc(x.s.num || '—')}</span>`,
+                  `<b>${esc(x.s.name)}</b>`,
+                  `<span title="${esc(progName(x.s.prog))}">${esc(progShort(x.s.prog))}</span>`,
+                  fx(osaGwa(x.s)),
+                  osaPill(statusOf(x.lat)),
+                  x.dean ? osaPill(statusOf(x.dean)) : '<span class=text-muted>No semester with grades</span>',
+                ])
+              )
+            : empty('search', 'No students match your search or filters.', '<button class="btn btn-o" id=clr2>Clear filters</button>');
+          $('#pgr').innerHTML = pagerHtml(pg, r.length, 'Students');
+          bindPager($('#pgr'), pg, draw);
+          const c2 = $('#clr2');
+          if (c2) c2.onclick = clear;
+        };
+        const clear = () => {
+          ['q', 'fd', 'fh', 'fn'].forEach(x => ($('#' + x).value = ''));
+          pg.page = 1;
+          draw();
+        };
+        ['q', 'fd', 'fh', 'fn'].forEach(
+          x =>
+            ($('#' + x).oninput = () => {
+              pg.page = 1;
+              draw();
+            })
+        );
+        $('#clr').onclick = clear;
+        draw();
+      },
+    };
+  },
+
+  'o-cocurricular'() {
+    return {
+      h: `<div class=panel>
+<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by student name or activity title"></div></div>
+<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fc class=form-select aria-label=Category></select></div><div class="col-6 col-md-auto"><select id=fl class=form-select aria-label=Level></select></div>
+<div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
+<div id=sum class="row g-2 mb-3"></div>
+<div id=tb></div><div id=pgr></div></div>
+<p class="small text-muted mb-0">Only verified activities of active students are shown. Submitted and rejected activities are not part of this view.</p>`,
+      i() {
+        const pg = pagerState(),
+          ids = new Set(OSA_ACTIVE().map(s => s.id)),
+          list = ACTS.filter(a => a.ver == 'Verified' && ids.has(a.sid));
+        fillSelect('fc', (CO.categories || []).map(c => [c, c]), 'All categories');
+        fillSelect('fl', LEVELS.map(l => [l, l]), 'All levels');
+        const box = (label, v) => `<div class="col-6 col-md"><div class=stat>${label}<b>${fmtInt(v)}</b></div></div>`;
+        $('#sum').innerHTML =
+          box('Verified activities', list.length) +
+          box('Students with a verified activity', new Set(list.map(a => a.sid)).size) +
+          Object.keys(CO_GROUPS)
+            .map(g => box(g, list.filter(a => CO_GROUPS[g].includes(a.cat)).length))
+            .join('');
+        const draw = () => {
+          const q = $('#q').value.trim().toLowerCase(),
+            c = $('#fc').value,
+            l = $('#fl').value;
+          const r = list.filter(
+            a =>
+              (!q || studentName(a.sid).toLowerCase().includes(q) || actTitle(a).toLowerCase().includes(q)) &&
+              (!c || a.cat == c) &&
+              (!l || a.level == l)
+          );
+          $('#tb').innerHTML = r.length
+            ? tbl(
+                ['Student', 'Activity', 'Category', 'Level', 'Academic year', 'Recognition'],
+                pageRows(r, pg).map(a => [esc(studentName(a.sid)), esc(actTitle(a)), esc(a.cat), esc(a.level), esc(a.year), esc(a.achv || '—')])
+              )
+            : empty('search', 'No verified activities match your search or filters.', '<button class="btn btn-o" id=clr2>Clear filters</button>');
+          $('#pgr').innerHTML = pagerHtml(pg, r.length, 'Activities');
+          bindPager($('#pgr'), pg, draw);
+          const c2 = $('#clr2');
+          if (c2) c2.onclick = clear;
+        };
+        const clear = () => {
+          ['q', 'fc', 'fl'].forEach(x => ($('#' + x).value = ''));
+          pg.page = 1;
+          draw();
+        };
+        ['q', 'fc', 'fl'].forEach(
+          x =>
+            ($('#' + x).oninput = () => {
+              pg.page = 1;
+              draw();
+            })
+        );
+        $('#clr').onclick = clear;
+        draw();
+      },
+    };
+  },
+
   unlinked() {
     const st = AUTH.user.student || {};
     return {
@@ -3606,10 +3944,10 @@ const coFacts = (s, sm) =>
 // Page shell: sidebar, header, notifications
 // =====================================================================================
 function shell() {
-  const pg = !A && !RG && !ME && KEY != 's-settings' ? P.unlinked() : P[KEY]();
+  const pg = !A && !RG && !O && !ME && KEY != 's-settings' ? P.unlinked() : P[KEY]();
   const nm = [
-      AUTH.user.name || (A ? 'Administrator' : RG ? 'Registrar' : ME ? ME.name : 'Student'),
-      A ? 'Administrator' : RG ? 'Registrar' : 'Student',
+      AUTH.user.name || (A ? 'Administrator' : RG ? 'Registrar' : O ? 'Office of Student Affairs' : ME ? ME.name : 'Student'),
+      A ? 'Administrator' : RG ? 'Registrar' : O ? 'OSA' : 'Student',
     ],
     ini = nm[0]
       .split(/[ ,]+/)
@@ -3624,12 +3962,12 @@ function shell() {
     if (localStorage.getItem(SBK) == 'collapsed') document.body.classList.add('sb-collapsed');
   } catch (e) {}
   document.title = PAGE + ' · ' + TITLE.main;
-  const lt = A || RG ? (R.some(counted) ? TERMS[TERMS.length - 1] : null) : ME && latestTermOf(ME.id);
+  const lt = A || RG || O ? (R.some(counted) ? TERMS[TERMS.length - 1] : null) : ME && latestTermOf(ME.id);
   $('#app').innerHTML =
     `<a href=#content class="visually-hidden-focusable skip">Skip to content</a><aside id=side aria-label="Main navigation"><div class=brand><img src=assets/plmun-logo.png alt="PLMun seal" onerror="this.style.visibility='hidden'"><div class=brand-text><b>${esc(TITLE.short)}</b><small>Academic Excellence Intelligence</small></div></div><nav>${NAV.map(n => (NAV_GROUPS[n[0]] ? `<div class=ng>${NAV_GROUPS[n[0]]}</div>` : '') + `<a href=${n[0]}.php class="nl ${n[0] == KEY ? 'on' : ''}" title="${n[1]}" ${n[0] == KEY ? 'aria-current=page' : ''}><i class="bi bi-${n[2]}" aria-hidden=true></i><span class=lbl>${n[1]}</span></a>`).join('')}</nav><div class=side-foot><b>${A ? 'Admin Portal' : RG ? 'Registrar Portal' : 'Student Portal'}</b>${lt ? `Latest graded term: ${esc(lt.name)}` : 'Pamantasan ng Lungsod ng Muntinlupa'}</div></aside><div id=sbBackdrop></div>
  <div id=main><header id=top><div class="d-flex align-items-center gap-3"><button id=tg type=button aria-label="Toggle navigation menu" aria-controls=side aria-expanded=true title="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class=top-title title="${esc(TITLE.full)}"><h6>${esc(TITLE.main)} ${DEMO ? '<span class=tag-demo title="All students and records in this installation are fictional">Demonstration data</span>' : ''}</h6><small class="d-none d-md-block">${esc(TITLE.sub)}</small></div></div>
- <div class="d-flex align-items-center gap-3">${RG ? '' : `<div class=dropdown><a href=# id=bell data-bs-toggle=dropdown title="Notifications" aria-label="Notifications"><i class="bi bi-bell fs-5" aria-hidden=true></i><span id=dot></span></a><div class="dropdown-menu dropdown-menu-end p-2" style="min-width:280px"><b class=small>Notifications</b><div id=nl></div>${A ? '' : '<a href=s-notifications.php class="small d-block mt-1">View all</a>'}</div></div>`}
- <div class=dropdown><a href=# data-bs-toggle=dropdown class=user-btn aria-label="Account menu"><span class=avatar>${esc(ini)}</span><span class="d-none d-sm-block"><span class=u-name id=hn>${esc(nm[0])}</span><span class=u-role>${nm[1]}</span></span><i class="bi bi-chevron-down small d-none d-sm-inline" aria-hidden=true></i></a><ul class="dropdown-menu dropdown-menu-end"><li><span class="dropdown-item-text small text-muted" id=acctId>${esc(AUTH.user.username || '')}</span></li>${RG ? '' : `<li><a class=dropdown-item href=${A ? 'settings' : 's-settings'}.php><i class="bi bi-gear"></i> Settings</a></li>`}<li><a class=dropdown-item href="${AUTH.urls.changePassword || 'change-password.php'}"><i class="bi bi-key"></i> Change password</a></li><li><hr class=dropdown-divider></li><li><button type=button class=dropdown-item id=logoutBtn><i class="bi bi-box-arrow-right"></i> Log out</button></li></ul></div></div></header>
+ <div class="d-flex align-items-center gap-3">${RG || O ? '' : `<div class=dropdown><a href=# id=bell data-bs-toggle=dropdown title="Notifications" aria-label="Notifications"><i class="bi bi-bell fs-5" aria-hidden=true></i><span id=dot></span></a><div class="dropdown-menu dropdown-menu-end p-2" style="min-width:280px"><b class=small>Notifications</b><div id=nl></div>${A ? '' : '<a href=s-notifications.php class="small d-block mt-1">View all</a>'}</div></div>`}
+ <div class=dropdown><a href=# data-bs-toggle=dropdown class=user-btn aria-label="Account menu"><span class=avatar>${esc(ini)}</span><span class="d-none d-sm-block"><span class=u-name id=hn>${esc(nm[0])}</span><span class=u-role>${nm[1]}</span></span><i class="bi bi-chevron-down small d-none d-sm-inline" aria-hidden=true></i></a><ul class="dropdown-menu dropdown-menu-end"><li><span class="dropdown-item-text small text-muted" id=acctId>${esc(AUTH.user.username || '')}</span></li>${RG || O ? '' : `<li><a class=dropdown-item href=${A ? 'settings' : 's-settings'}.php><i class="bi bi-gear"></i> Settings</a></li>`}<li><a class=dropdown-item href="${AUTH.urls.changePassword || 'change-password.php'}"><i class="bi bi-key"></i> Change password</a></li><li><hr class=dropdown-divider></li><li><button type=button class=dropdown-item id=logoutBtn><i class="bi bi-box-arrow-right"></i> Log out</button></li></ul></div></div></header>
  <main class=page id=content><div class=page-head><h1>${PAGE}</h1><p>${DESC[KEY] || ''}</p></div>${pg.h}</main></div>
  <div class="modal fade" id=m tabindex=-1 aria-labelledby=mt aria-hidden=true><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class=modal-content><div class=modal-header><h6 id=mt class=m-0></h6><button class=btn-close data-bs-dismiss=modal aria-label=Close></button></div><div class=modal-body id=mb></div></div></div></div>`;
   const sync = () =>
@@ -3666,7 +4004,7 @@ function shell() {
   });
   sync();
   const refreshNotes = () => {
-    if (RG) return;
+    if (RG || O) return;
     const it = A ? actionItems() : null,
       sn = A ? [] : studentNotes();
     $('#nl').innerHTML = A
@@ -3686,7 +4024,7 @@ function shell() {
     if (d) d.style.display = (A ? it.length : sn.length) ? '' : 'none';
   };
   refreshNotes();
-  if (!RG)
+  if (!RG && !O)
     $('#bell').addEventListener('show.bs.dropdown', () => {
       refreshNotes();
       const d = $('#dot');
