@@ -71,6 +71,10 @@ function m4_page_data(array $user): array
     if (!m4_ready()) {
         return ['ready' => false, 'categories' => [], 'levels' => M4_LEVELS, 'activities' => []];
     }
+    // Registrar (and any other role) has no access to co-curricular activities: nothing is sent to the page.
+    if ($user['role_key'] !== ROLE_ADMIN && $user['role_key'] !== ROLE_STUDENT) {
+        return ['ready' => false, 'categories' => [], 'levels' => M4_LEVELS, 'activities' => []];
+    }
     $own = $user['role_key'] === ROLE_ADMIN ? null : (int)$user['student_id'];
     return ['ready' => true, 'categories' => m4_categories(), 'levels' => M4_LEVELS, 'activities' => m4_activities($own)];
 }
@@ -117,6 +121,17 @@ function m4_validate(array $in, ?int $selfId = null): array
     return $v;
 }
 
+/**
+ * Defence in depth for every activity write: only an Admin or a Student may add, change or remove activities.
+ * (Any other role, such as the read-only Registrar, is refused here even if an endpoint check were ever missed.)
+ */
+function m4_require_writer(array $user): void
+{
+    if ($user['role_key'] !== ROLE_ADMIN && $user['role_key'] !== ROLE_STUDENT) {
+        throw new M1ValidationError(['aid' => 'Your account does not have permission to change activities.']);
+    }
+}
+
 /** May this account change (edit or withdraw) this activity? */
 function m4_can_change(array $user, array $row): bool
 {
@@ -129,6 +144,7 @@ function m4_can_change(array $user, array $row): bool
 /** Add an activity. A Student always submits for their own record (status Submitted). Returns the new activity ID. */
 function m4_create(array $user, array $in): int
 {
+    m4_require_writer($user);
     $isAdmin = $user['role_key'] === ROLE_ADMIN;
     if (!$isAdmin) {
         $in['sid'] = (string)(int)$user['student_id'];
@@ -148,6 +164,7 @@ function m4_create(array $user, array $in): int
 /** Edit an activity. A Student's edit of a rejected activity submits it again. The Admin's edit keeps the status. */
 function m4_update(array $user, int $aid, array $in): void
 {
+    m4_require_writer($user);
     $row = m4_find($aid);
     if (!$row || ($user['role_key'] !== ROLE_ADMIN && (int)$row['student_id'] !== (int)$user['student_id'])) {
         throw new M1ValidationError(['aid' => 'Activity not found.']);
@@ -170,6 +187,9 @@ function m4_update(array $user, int $aid, array $in): void
 /** Admin: verify, reject (with optional remarks) or return an activity to Submitted. */
 function m4_set_status(array $admin, int $aid, string $status, string $remarks): void
 {
+    if ($admin['role_key'] !== ROLE_ADMIN) {
+        throw new M1ValidationError(['aid' => 'Only the administrator can review activities.']);
+    }
     if (!m4_find($aid)) {
         throw new M1ValidationError(['aid' => 'Activity not found.']);
     }
@@ -189,6 +209,7 @@ function m4_set_status(array $admin, int $aid, string $status, string $remarks):
 /** Delete (Admin) or withdraw (Student, own Submitted/Rejected activity only). */
 function m4_delete(array $user, int $aid): void
 {
+    m4_require_writer($user);
     $row = m4_find($aid);
     if (!$row || ($user['role_key'] !== ROLE_ADMIN && (int)$row['student_id'] !== (int)$user['student_id'])) {
         throw new M1ValidationError(['aid' => 'Activity not found.']);

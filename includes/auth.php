@@ -8,8 +8,9 @@
  */
 declare(strict_types=1);
 
-const ROLE_ADMIN   = 'admin';
-const ROLE_STUDENT = 'student';
+const ROLE_ADMIN     = 'admin';
+const ROLE_STUDENT   = 'student';
+const ROLE_REGISTRAR = 'registrar';   // READ-ONLY staff role: views student information, never changes it
 
 /** Generic message for any wrong username/student number/password combination (no hint which part was wrong). */
 const LOGIN_FAILED_MESSAGE = 'Invalid username/student number or password.';
@@ -163,12 +164,16 @@ function current_user(?string &$reason = null): ?array
 
 function home_path_for(array $user): string
 {
-    return $user['role_key'] === ROLE_ADMIN ? 'dashboard.php' : 's-dashboard.php';
+    return match ($user['role_key']) {
+        ROLE_ADMIN     => 'dashboard.php',
+        ROLE_REGISTRAR => 'r-dashboard.php',
+        default        => 's-dashboard.php',
+    };
 }
 
 /**
  * Protect a PHP page. Not signed in -> login page. Wrong role -> 403 page.
- * $role = ROLE_ADMIN, ROLE_STUDENT, or null for "any signed-in user".
+ * $role = ROLE_ADMIN, ROLE_STUDENT, ROLE_REGISTRAR, or null for "any signed-in user".
  */
 function require_page_access(?string $role, bool $allowPasswordChange = false): array
 {
@@ -219,13 +224,15 @@ function require_csrf_json(): void
 }
 
 /**
- * Student data isolation rule (use this in every endpoint that returns student records):
+ * Student data isolation rule (use this in every endpoint that RETURNS student records):
  * - Admin: any student.
+ * - Registrar: any student (read-only; this function is only used by GET endpoints, every write endpoint
+ *   requires ROLE_ADMIN or the student's own role explicitly).
  * - Student: only the student_id linked to their own account. Any other ID is refused.
  */
 function can_access_student(array $user, int $studentId): bool
 {
-    if ($user['role_key'] === ROLE_ADMIN) {
+    if ($user['role_key'] === ROLE_ADMIN || $user['role_key'] === ROLE_REGISTRAR) {
         return true;
     }
     return $user['role_key'] === ROLE_STUDENT
@@ -237,13 +244,18 @@ function can_access_student(array $user, int $studentId): bool
 function public_user(array $user): array
 {
     $isStudent = $user['role_key'] === ROLE_STUDENT;
+    $roleName  = match ($user['role_key']) {
+        ROLE_STUDENT   => 'Student',
+        ROLE_REGISTRAR => 'Registrar',
+        default        => 'System Administrator',
+    };
     return [
         'id'       => (int)$user['user_id'],
         'username' => $user['username'],
         'name'     => $user['full_name'],
         'email'    => $user['email'],
         'role'     => $user['role_key'],
-        'roleName' => $isStudent ? 'Student' : 'System Administrator',
+        'roleName' => $roleName,
         'student'  => $isStudent ? [
             'studentId'     => (int)$user['student_id'],
             'studentNumber' => $user['student_number'],

@@ -284,12 +284,16 @@ function m1_records(?int $studentId = null): array
 
 /**
  * Module 1 data embedded in a page.
- * Admin: all students and records. Student: ONLY the signed-in student's own row and records.
+ * Admin and Registrar (read-only): all students and records. Student: ONLY the signed-in student's own row and records.
+ * Any other role receives no student data.
  */
 function m1_page_data(array $user): array
 {
-    if ($user['role_key'] === ROLE_ADMIN) {
+    if ($user['role_key'] === ROLE_ADMIN || $user['role_key'] === ROLE_REGISTRAR) {
         return ['terms' => m1_terms(), 'students' => m1_students(), 'records' => m1_records()];
+    }
+    if ($user['role_key'] !== ROLE_STUDENT || empty($user['student_id'])) {
+        return ['terms' => m1_terms(), 'students' => [], 'records' => []];
     }
     $own = (int)$user['student_id'];
     return ['terms' => m1_terms(), 'students' => m1_students($own), 'records' => m1_records($own)];

@@ -106,6 +106,62 @@ function create_admin_account(string $username, string $fullName, ?string $email
     return (int)db()->lastInsertId();
 }
 
+/**
+ * Create a REGISTRAR account (read-only staff role). Called only from api/accounts.php, which requires the Admin role.
+ * Same username, name, email and password rules as every other account. The password is NOT chosen by the Admin:
+ * a secure random temporary password is generated here, only its hash is stored, and the plaintext is returned
+ * once to be shown to the Admin. must_change_password = 1, so the Registrar must choose a new password at first
+ * sign-in (enforced for every page and API by require_page_access / require_api_access in auth.php).
+ * Returns ['user_id', 'username', 'temp_password'].
+ */
+function create_registrar_account(string $username, string $fullName, ?string $email): array
+{
+    $username = trim($username);
+    $fullName = trim($fullName);
+    $email    = ($email !== null && trim($email) !== '') ? trim($email) : null;
+
+    if (!preg_match('/^[A-Za-z][A-Za-z0-9._-]{3,29}$/', $username)) {
+        throw new AccountError('Username must be 4-30 characters, start with a letter, and use only letters, numbers, dot, dash or underscore.');
+    }
+    if ($fullName === '' || mb_strlen($fullName) > 120) {
+        throw new AccountError('Full name is required (up to 120 characters).');
+    }
+    if ($email !== null && (mb_strlen($email) > 120 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        throw new AccountError('Email address is not valid.');
+    }
+    if (username_taken($username)) {
+        throw new AccountError('That username is already in use.');
+    }
+    if ($email !== null && email_taken($email)) {
+        throw new AccountError('That email address is already in use.');
+    }
+
+    // Random temporary password; draw again in the (very unlikely) case it would contain the username.
+    $temp = generate_temp_password();
+    for ($i = 0; $i < 20 && password_problem($temp, $username) !== null; $i++) {
+        $temp = generate_temp_password();
+    }
+    if ($p = password_problem($temp, $username)) {
+        throw new AccountError($p);
+    }
+
+    $roleId = role_id(ROLE_REGISTRAR);   // clear error if the Registrar database migration has not been applied
+    $now = now_sql();
+    try {
+        db()->prepare(
+            'INSERT INTO users (role_id, username, password_hash, full_name, email, is_active, must_change_password, password_changed_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, 1, 1, NULL, ?, ?)'
+        )->execute([$roleId, $username, password_hash($temp, PASSWORD_DEFAULT), $fullName, $email, $now, $now]);
+    } catch (PDOException $ex) {
+        // 23000 (MySQL) / 23505 (PostgreSQL): another Admin created the same username or email at the same moment.
+        if (in_array((string)$ex->getCode(), ['23000', '23505'], true)) {
+            throw new AccountError('That username or email address is already in use.');
+        }
+        throw $ex;
+    }
+    return ['user_id' => (int)db()->lastInsertId(), 'username' => $username, 'temp_password' => $temp];
+}
+
 /** "Cruz, Andrea L." - display format used by every screen (middle name shown as its initial). */
 function student_display_name(string $last, string $first, ?string $middle): string
 {
