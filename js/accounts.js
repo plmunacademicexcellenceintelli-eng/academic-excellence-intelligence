@@ -29,10 +29,14 @@
   function draw() {
     var rows = accounts.map(function (a) {
       var linked = a.role === 'student' ? (a.studentId ? 'ID ' + a.studentId : '<span class="pill y">not linked</span>') : '—';
-      var status = (a.active ? pill('Active', 'g') : pill('Inactive', 'r')) + (a.mustChange ? ' ' + pill('Temporary password', 'y') : '');
+      var status = a.deleted ? pill('Deleted', 'r') :
+        (a.active ? pill('Active', 'g') : pill('Inactive', 'r')) + (a.mustChange ? ' ' + pill('Temporary password', 'y') : '');
       var acts = (a.userId === me ? '' : '<button class="btn btn-o btn-sm acc-reset" data-u="' + a.userId + '">Reset password</button> ') +
         (a.userId === me ? '<small class=text-muted>(you: use Change password)</small>' :
           '<button class="btn btn-o btn-sm acc-act ' + (a.active ? 'text-danger' : '') + '" data-u="' + a.userId + '" data-a="' + (a.active ? 0 : 1) + '">' + (a.active ? 'Deactivate' : 'Activate') + '</button>');
+      // Delete is offered for student accounts only (the server refuses Admin accounts too). Deleted accounts have no actions.
+      if (a.role === 'student' && a.userId !== me) acts += ' <button class="btn btn-o btn-sm acc-del text-danger" data-u="' + a.userId + '">Delete Account</button>';
+      if (a.deleted) acts = '<small class=text-muted>No actions</small>';
       return [esc(a.username), esc(a.name), a.role === 'admin' ? 'Admin' : 'Student', linked, status, esc(a.lastLogin || 'Never'), acts];
     });
     body.innerHTML = '<div id=accMsg></div>' +
@@ -44,6 +48,7 @@
     document.getElementById('accBulk').onclick = bulkForm;
     body.querySelectorAll('.acc-reset').forEach(function (b) { b.onclick = function () { reset(+b.dataset.u, b); }; });
     body.querySelectorAll('.acc-act').forEach(function (b) { b.onclick = function () { setActive(+b.dataset.u, b.dataset.a, b); }; });
+    body.querySelectorAll('.acc-del').forEach(function (b) { b.onclick = function () { remove(+b.dataset.u, b); }; });
   }
   function load() {
     if (!accounts.length && window.AEI_LOAD)
@@ -64,6 +69,13 @@
     var a = find(id); if (!a) return;
     if (val === '0' && !confirm('Deactivate ' + a.username + '? They will be signed out and cannot sign in until the account is activated again.')) return;
     api('POST', { action: 'set_active', user_id: id, active: val }, btn, 'Saving...').then(function (j) { return load().then(function () { note('success', esc(j.message)); }); })
+      .catch(function (e) { note('danger', esc(e.message)); });
+  }
+
+  function remove(id, btn) {
+    var a = find(id); if (!a) return;
+    if (!confirm('Delete the account of ' + a.name + ' (' + a.username + ')?\n\nThey will be signed out and permanently unable to sign in. This cannot be undone here.\n\nTheir profile, grades, academic records, activities and honors history are kept.')) return;
+    api('POST', { action: 'delete_account', user_id: id }, btn, 'Deleting...').then(function (j) { return load().then(function () { note('success', esc(j.message)); }); })
       .catch(function (e) { note('danger', esc(e.message)); });
   }
 
