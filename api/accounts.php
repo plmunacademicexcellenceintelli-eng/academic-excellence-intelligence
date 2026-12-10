@@ -6,6 +6,8 @@
  *                                                       record (username = student number); temporary password returned once
  *   POST action=reset_password   user_id               -> new temporary password, returned once
  *   POST action=set_active       user_id, active=0|1
+ *   POST action=delete_account   user_id               -> soft delete of a student account (permanent sign-in block;
+ *                                                       records are kept). Admin accounts are refused.
  *   POST action=bulk_preview     programs (comma-separated codes) -> READ-ONLY: eligible / existing / blocked per program
  *   POST action=bulk_create      programs, token (from the preview) -> creates the eligible students' accounts one by one;
  *                                temporary passwords returned once (never stored or logged)
@@ -26,6 +28,7 @@ function account_row(array $r): array
         'email'         => $r['email'],
         'role'          => $r['role_key'],
         'active'        => (int)$r['is_active'] === 1,
+        'deleted'       => $r['deleted_at'] !== null,
         'mustChange'    => (int)$r['must_change_password'] === 1,
         'lastLogin'     => $r['last_login_at'],
         'program'       => $r['program'],
@@ -70,6 +73,9 @@ try {
         case 'set_active':
             set_account_active($userId, ($_POST['active'] ?? '') === '1', (int)$admin['user_id']);
             json_response(['ok' => true, 'message' => ($_POST['active'] ?? '') === '1' ? 'Account activated.' : 'Account deactivated.']);
+        case 'delete_account':
+            delete_student_account($userId, (int)$admin['user_id']);
+            json_response(['ok' => true, 'message' => 'Account deleted. The student profile and records were kept.']);
         default:
             json_response(['error' => 'Unknown action.'], 400);
     }
