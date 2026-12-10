@@ -71,6 +71,11 @@ function m4_page_data(array $user): array
     if (!m4_ready()) {
         return ['ready' => false, 'categories' => [], 'levels' => M4_LEVELS, 'activities' => []];
     }
+    // OSA (read-only): the VERIFIED activities of every student. Submitted and Rejected entries are not sent to OSA.
+    if ($user['role_key'] === ROLE_OSA) {
+        $verified = array_values(array_filter(m4_activities(null), fn($a) => $a['ver'] === 'Verified'));
+        return ['ready' => true, 'categories' => m4_categories(), 'levels' => M4_LEVELS, 'activities' => $verified];
+    }
     // Registrar (and any other role) has no access to co-curricular activities: nothing is sent to the page.
     if ($user['role_key'] !== ROLE_ADMIN && $user['role_key'] !== ROLE_STUDENT) {
         return ['ready' => false, 'categories' => [], 'levels' => M4_LEVELS, 'activities' => []];

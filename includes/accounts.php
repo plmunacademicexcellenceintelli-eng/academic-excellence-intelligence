@@ -116,6 +116,22 @@ function create_admin_account(string $username, string $fullName, ?string $email
  */
 function create_registrar_account(string $username, string $fullName, ?string $email): array
 {
+    return create_staff_account(ROLE_REGISTRAR, $username, $fullName, $email);
+}
+
+/**
+ * Create an OSA account (read-only Office of Student Affairs role). Same mechanism as the Registrar: the Admin enters
+ * the username and name, the server generates the temporary password, stores only its hash and returns it once, and the
+ * account must change the password at first sign-in. Called only from api/accounts.php (Admin only).
+ */
+function create_osa_account(string $username, string $fullName, ?string $email): array
+{
+    return create_staff_account(ROLE_OSA, $username, $fullName, $email);
+}
+
+/** Shared creation of a read-only staff account (Registrar or OSA). $roleKey is ROLE_REGISTRAR or ROLE_OSA. */
+function create_staff_account(string $roleKey, string $username, string $fullName, ?string $email): array
+{
     $username = trim($username);
     $fullName = trim($fullName);
     $email    = ($email !== null && trim($email) !== '') ? trim($email) : null;
@@ -145,7 +161,7 @@ function create_registrar_account(string $username, string $fullName, ?string $e
         throw new AccountError($p);
     }
 
-    $roleId = role_id(ROLE_REGISTRAR);   // clear error if the Registrar database migration has not been applied
+    $roleId = role_id($roleKey);   // clear error if the role's database migration has not been applied
     $now = now_sql();
     try {
         db()->prepare(

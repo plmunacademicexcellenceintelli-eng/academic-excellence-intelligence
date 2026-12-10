@@ -11,6 +11,7 @@ declare(strict_types=1);
 const ROLE_ADMIN     = 'admin';
 const ROLE_STUDENT   = 'student';
 const ROLE_REGISTRAR = 'registrar';   // READ-ONLY staff role: views student information, never changes it
+const ROLE_OSA       = 'osa';         // READ-ONLY Office of Student Affairs: verified activities, honors screening, profiles
 
 /** Generic message for any wrong username/student number/password combination (no hint which part was wrong). */
 const LOGIN_FAILED_MESSAGE = 'Invalid username/student number or password.';
@@ -167,6 +168,7 @@ function home_path_for(array $user): string
     return match ($user['role_key']) {
         ROLE_ADMIN     => 'dashboard.php',
         ROLE_REGISTRAR => 'r-dashboard.php',
+        ROLE_OSA       => 'o-dashboard.php',
         default        => 's-dashboard.php',
     };
 }
@@ -247,6 +249,7 @@ function public_user(array $user): array
     $roleName  = match ($user['role_key']) {
         ROLE_STUDENT   => 'Student',
         ROLE_REGISTRAR => 'Registrar',
+        ROLE_OSA       => 'Office of Student Affairs',
         default        => 'System Administrator',
     };
     return [

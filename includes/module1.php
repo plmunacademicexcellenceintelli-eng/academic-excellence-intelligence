@@ -255,6 +255,8 @@ function m1_students(?int $onlyId = null): array
     ], $st->fetchAll());
 }
 
+require_once __DIR__ . '/osa_screening.php';
+
 /** Subject records in the shape the screens use (js/data.js R[]). $studentId = one student only.
  *  test = true: a record marked as test data (subject_records.is_test = 1). It is shown, labelled, but never counted
  *  in GWA, honors screening or analytics. Without the is_test column (see m1_has_is_test) no record is a test record. */
@@ -284,11 +286,19 @@ function m1_records(?int $studentId = null): array
 
 /**
  * Module 1 data embedded in a page.
- * Admin and Registrar (read-only): all students and records. Student: ONLY the signed-in student's own row and records.
+ * Admin and Registrar: all students and records. Student: ONLY the signed-in student's own row and records.
+ * OSA (read-only): all students, but NO subject records. It receives the honors screening results and academic
+ * summaries computed on the server (includes/osa_screening.php), so no raw subject-level grade reaches the browser.
  * Any other role receives no student data.
  */
 function m1_page_data(array $user): array
 {
+    if ($user['role_key'] === ROLE_OSA) {
+        $students = m1_students();
+        $terms = m1_terms();
+        return ['terms' => $terms, 'students' => $students, 'records' => [],
+                'osa' => ['screen' => osa_screen_all($students, m1_records(), $terms)]];
+    }
     if ($user['role_key'] === ROLE_ADMIN || $user['role_key'] === ROLE_REGISTRAR) {
         return ['terms' => m1_terms(), 'students' => m1_students(), 'records' => m1_records()];
     }
