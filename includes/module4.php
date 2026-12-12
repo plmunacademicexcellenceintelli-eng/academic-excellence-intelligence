@@ -71,6 +71,12 @@ function m4_page_data(array $user): array
     if (!m4_ready()) {
         return ['ready' => false, 'categories' => [], 'levels' => M4_LEVELS, 'activities' => []];
     }
+    // Program Chair (read-only): every activity of the students in the seven programs, in every status.
+    if ($user['role_key'] === ROLE_PROGRAM_CHAIR) {
+        $inScope = array_flip(array_column(m1_students_in_programs(), 'id'));
+        $acts = array_values(array_filter(m4_activities(null), fn($a) => isset($inScope[$a['sid']])));
+        return ['ready' => true, 'categories' => m4_categories(), 'levels' => M4_LEVELS, 'activities' => $acts];
+    }
     // OSA (read-only): the VERIFIED activities of every student. Submitted and Rejected entries are not sent to OSA.
     if ($user['role_key'] === ROLE_OSA) {
         $verified = array_values(array_filter(m4_activities(null), fn($a) => $a['ver'] === 'Verified'));

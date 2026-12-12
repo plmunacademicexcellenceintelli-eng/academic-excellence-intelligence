@@ -130,6 +130,28 @@ function create_osa_account(string $username, string $fullName, ?string $email):
 }
 
 /** Shared creation of a read-only staff account (Registrar or OSA). $roleKey is ROLE_REGISTRAR or ROLE_OSA. */
+/** True when the Program Chair account exists (active or deactivated). The role uses ONE shared account. */
+function program_chair_account_exists(): bool
+{
+    $sql = 'SELECT COUNT(*) FROM users u JOIN roles r ON r.role_id = u.role_id WHERE r.role_key = ?'
+         . (users_has_deleted_at() ? ' AND u.deleted_at IS NULL' : '');
+    $st = db()->prepare($sql);
+    $st->execute([ROLE_PROGRAM_CHAIR]);
+    return (int)$st->fetchColumn() > 0;
+}
+
+/**
+ * Creates THE shared Program Chair account (one account for all six Program Chairs and the seven programs).
+ * Refused when it already exists: reset its password or deactivate it instead. Same secure workflow as Registrar/OSA.
+ */
+function create_program_chair_account(string $username, string $fullName, ?string $email): array
+{
+    if (program_chair_account_exists()) {
+        throw new AccountError('The Program Chair account already exists. The six Program Chairs share one account: reset its password or deactivate it instead.');
+    }
+    return create_staff_account(ROLE_PROGRAM_CHAIR, $username, $fullName, $email);
+}
+
 function create_staff_account(string $roleKey, string $username, string $fullName, ?string $email): array
 {
     $username = trim($username);

@@ -284,6 +284,12 @@ function m1_records(?int $studentId = null): array
     ], $st->fetchAll());
 }
 
+/** Students whose program is one of the seven programs (M1_PROGRAMS). Used by the Program Chair scope. */
+function m1_students_in_programs(): array
+{
+    return array_values(array_filter(m1_students(), fn($s) => in_array($s['prog'], M1_PROGRAMS, true)));
+}
+
 /**
  * Module 1 data embedded in a page.
  * Admin and Registrar: all students and records. Student: ONLY the signed-in student's own row and records.
@@ -293,6 +299,13 @@ function m1_records(?int $studentId = null): array
  */
 function m1_page_data(array $user): array
 {
+    if ($user['role_key'] === ROLE_PROGRAM_CHAIR) {
+        // Program Chair (read-only): the students of the seven programs in M1_PROGRAMS and their records.
+        $students = m1_students_in_programs();
+        $ids = array_flip(array_column($students, 'id'));
+        $records = array_values(array_filter(m1_records(), fn($r) => isset($ids[$r['sid']])));
+        return ['terms' => m1_terms(), 'students' => $students, 'records' => $records];
+    }
     if ($user['role_key'] === ROLE_OSA) {
         $students = m1_students();
         $terms = m1_terms();

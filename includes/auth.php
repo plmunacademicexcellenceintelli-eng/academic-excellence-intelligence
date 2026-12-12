@@ -12,6 +12,7 @@ const ROLE_ADMIN     = 'admin';
 const ROLE_STUDENT   = 'student';
 const ROLE_REGISTRAR = 'registrar';   // READ-ONLY staff role: views student information, never changes it
 const ROLE_OSA       = 'osa';         // READ-ONLY Office of Student Affairs: verified activities, honors screening, profiles
+const ROLE_PROGRAM_CHAIR = 'program_chair';   // READ-ONLY academic oversight of the seven programs. ONE shared account.
 
 /** Generic message for any wrong username/student number/password combination (no hint which part was wrong). */
 const LOGIN_FAILED_MESSAGE = 'Invalid username/student number or password.';
@@ -169,6 +170,7 @@ function home_path_for(array $user): string
         ROLE_ADMIN     => 'dashboard.php',
         ROLE_REGISTRAR => 'r-dashboard.php',
         ROLE_OSA       => 'o-dashboard.php',
+        ROLE_PROGRAM_CHAIR => 'p-dashboard.php',
         default        => 's-dashboard.php',
     };
 }
@@ -250,6 +252,7 @@ function public_user(array $user): array
         ROLE_STUDENT   => 'Student',
         ROLE_REGISTRAR => 'Registrar',
         ROLE_OSA       => 'Office of Student Affairs',
+        ROLE_PROGRAM_CHAIR => 'Program Chair',
         default        => 'System Administrator',
     };
     return [
