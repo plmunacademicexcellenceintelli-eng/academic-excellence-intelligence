@@ -32,6 +32,7 @@ const AUTH = window.AEI_BOOT || { user: {}, urls: {} },
   A = D.role == 'admin',
   RG = D.role == 'registrar', // Registrar: read-only staff portal (the server enforces the read-only rule)
   O = D.role == 'osa', // Office of Student Affairs: read-only portal (the server enforces the read-only rule)
+  PC = D.role == 'program_chair', // Program Chair: read-only academic oversight of the seven programs (one shared account)
   DEMO = !!AUTH.demo;
 const ME = A ? null : S.find(x => AUTH.user.student && x.id === AUTH.user.student.studentId) || null;
 
@@ -135,6 +136,16 @@ const NAV = A
       ['o-honors', 'Honors & Awards', 'trophy'],
       ['o-cocurricular', 'Co-Curricular Activities', 'person-badge'],
     ]
+  : PC
+  ? [
+      ['p-dashboard', 'Dashboard', 'house-door'],
+      ['p-students', 'Student profiles', 'people'],
+      ['p-records', 'Academic Records', 'journal-text'],
+      ['p-honors', 'Honors & Awards', 'trophy'],
+      ['p-analytics', 'Predictive Analytics', 'graph-up'],
+      ['p-cocurricular', 'Co-Curricular Activities', 'person-badge'],
+      ['p-reports', 'Reports', 'file-earmark-text'],
+    ]
   : RG
   ? [
       ['r-dashboard', 'Dashboard', 'house-door'],
@@ -161,6 +172,13 @@ const NAV_GROUPS = A
     }
   : O
   ? { 'o-dashboard': 'Overview', 'o-students': 'Student records', 'o-honors': 'Achievement', 'o-cocurricular': 'Activities' }
+  : PC
+  ? {
+      'p-dashboard': 'Overview',
+      'p-students': 'Student records',
+      'p-honors': 'Achievement and analytics',
+      'p-reports': 'Reports',
+    }
   : RG
   ? { 'r-dashboard': 'Overview', 'r-students': 'Student records', 'r-reports': 'Reports' }
   : { 's-dashboard': 'Overview', 's-profile': 'My records', 's-honors': 'Achievement', 's-notifications': 'Account' };
@@ -173,6 +191,13 @@ const DESC = {
   cocurricular: 'Record and review student activities in AEI. The official evaluation is done by OSA.',
   reports: 'Printable summaries and CSV exports.',
   settings: 'Your account, user accounts and the screening criteria.',
+  'p-dashboard': 'Student population, academic performance and preliminary honors screening of the seven programs. Read-only.',
+  'p-students': 'Student profiles of the seven programs. Read-only.',
+  'p-records': 'Subject grades, units and semester GWA of the seven programs. Read-only.',
+  'p-honors': 'Preliminary Latin Honors and Dean\'s List screening of the seven programs. Read-only.',
+  'p-analytics': 'Semester GWA trends and next-semester estimates of the seven programs. Read-only.',
+  'p-cocurricular': 'Co-curricular activities of the seven programs, in every status. Read-only.',
+  'p-reports': 'Program-specific semester reports and CSV export. Read-only.',
   'r-dashboard': 'Student population and academic performance at a glance (read-only).',
   'r-students': 'View student profiles. Read-only.',
   'r-records': 'View subject grades, units and semester GWA for each academic term. Read-only.',
@@ -190,7 +215,7 @@ const DESC = {
   's-notifications': 'Updates based on your records.',
   's-settings': 'Your account and display preferences.',
 };
-const UKEY = A ? 'aei_user_admin' : RG ? 'aei_user_registrar' : O ? 'aei_user_osa' : 'aei_user_student',
+const UKEY = A ? 'aei_user_admin' : RG ? 'aei_user_registrar' : O ? 'aei_user_osa' : PC ? 'aei_user_pc' : 'aei_user_student',
   getUser = () => {
     try {
       return JSON.parse(localStorage.getItem(UKEY) || '{}') || {};
@@ -198,7 +223,7 @@ const UKEY = A ? 'aei_user_admin' : RG ? 'aei_user_registrar' : O ? 'aei_user_os
       return {};
     }
   };
-const KEY = (A ? '' : RG ? 'r-' : O ? 'o-' : 's-') + D.page,
+const KEY = (A ? '' : RG ? 'r-' : O ? 'o-' : PC ? 'p-' : 's-') + D.page,
   PAGE = (NAV.find(n => n[0] == KEY) || [0, 'AEI'])[1];
 
 // ---- Small building blocks ----
@@ -2837,6 +2862,103 @@ This removes the profile from the active Student Management list. If a login acc
   // every write API requires the Admin role (includes/auth.php, require_api_access(ROLE_ADMIN)).
   // Archived students stay in S/R, so their academic history remains in the historical figures; the active student
   // counts and the student lists simply leave them out (or show them only when "Archived" is chosen).
+  'p-students'() {
+    return P['r-students']();   // same read-only profile view (the seven programs only are sent)
+  },
+  'p-records'() {
+    return P['r-records']();   // same read-only subject records view, with a program filter
+  },
+  'p-reports'() {
+    return P['r-reports']();   // same read-only semester reports and CSV export, with a program filter
+  },
+  'p-honors'() {
+    return P.honors();         // preliminary screening (program filter; no actions)
+  },
+  'p-analytics'() {
+    return P.analytics();      // predictive analytics (program filter; no actions)
+  },
+  'p-dashboard'() {
+    return {
+      h: `<section class=term-band aria-label="Overview"><div><h2>Overview</h2><p>Student population, academic performance and preliminary honors screening of the seven programs. Read-only.</p></div></section>
+<div class="panel filter-panel"><div class="row g-2 align-items-center"><div class="col-12 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class=col-12 col-md><small class=text-muted id=scope></small></div></div></div>
+<div id=kp class="row kpi-ledger"></div>
+<div class="row g-3 dash-row"><div class=col-lg-6 id=w1></div><div class=col-lg-6 id=w2></div></div>
+<div class="row g-3 dash-row"><div class=col-lg-7 id=w3></div><div class=col-lg-5 id=w4></div></div>
+<div class=panel><div class=chart-head><b>Preliminary honors screening</b><small>Latest semester with grades · preliminary, not official awards</small></div><div id=hon></div></div>
+<div class=panel><b>Program summary</b><div id=pt class=mt-2></div></div>
+<p class="small text-muted mb-0">Lower GWA is better. Counts cover active (non-archived) students. Candidate counts are preliminary: they come from the recorded grades and the Student Handbook criteria, and the requirements AEI cannot verify stay pending. They are not official awards.</p>`,
+      i() {
+        fillSelect('fd', progPairs(S), 'All seven programs');
+        const draw = () => {
+          clearCharts();
+          const prog = $('#fd').value,
+            scoped = S.filter(x => !prog || x.prog == prog),
+            active = scoped.filter(x => !x.archived),
+            ids = new Set(scoped.map(x => x.id)),
+            cnt = R.filter(r => ids.has(r.sid) && ALL_TERMS.some(t => t.id == r.tid) && counted(r)),
+            st = executiveStats(active),
+            gwas = active.map(curGWA).filter(x => x != null),
+            withGrades = active.filter(x => latestTermOf(x.id)).length,
+            hon = active.map(x => {
+              const lt = latestTermOf(x.id);
+              return { s: x, lat: evaluateHonors(x), dean: lt ? evaluateDeansList(x, lt.id) : null };
+            }),
+            latin = hon.filter(h => h.lat.key == 'candidate').length,
+            deans = hon.filter(h => h.dean && h.dean.key == 'candidate').length,
+            archived = scoped.length - active.length;
+        $('#scope').textContent = prog ? `Showing ${progName(prog)} only` : 'Showing all seven programs';
+        $('#kp').innerHTML =
+          kpi('people', 'Active students', fmtInt(active.length), `${fmtInt(archived)} archived not included`) +
+          kpi('journal-text', 'Average latest GWA', fx(st.avgGwa), `Major ${fx(st.avgMajor)} · Minor ${fx(st.avgMinor)}`) +
+          kpi('trophy', "Dean's List candidates", fmtInt(deans), 'Latest semester with grades · preliminary') +
+          kpi('award', 'Preliminary Latin Honors candidates', fmtInt(latin), 'From recorded grades · not an official award');
+        $('#w1').innerHTML = chartPanel('c1', 'Student population by academic program', 'Active students per program', 250);
+        const BANDS = [['1.00–1.50', x => x <= 1.5], ['1.51–2.00', x => x > 1.5 && x <= 2], ['2.01–2.50', x => x > 2 && x <= 2.5], ['2.51–3.00', x => x > 2.5 && x <= 3], ['Above 3.00', x => x > 3]];
+        $('#w2').innerHTML = `<div class=panel><div class=chart-head><b>GWA summary</b><small>Latest semester GWA of active students · lower is better</small></div>
+<div class="row g-2 mb-2"><div class="col-4"><div class=stat>Best (lowest) GWA<b>${fx(gwas.length ? Math.min(...gwas) : null)}</b></div></div><div class="col-4"><div class=stat>Highest GWA<b>${fx(gwas.length ? Math.max(...gwas) : null)}</b></div></div><div class="col-4"><div class=stat>Students with a GWA<b>${fmtInt(gwas.length)}</b></div></div></div>
+<div class=chart-box style="height:180px"><canvas id=c2 role=img aria-label="Active students by latest GWA range"></canvas></div></div>`;
+        $('#w3').innerHTML = chartPanel('c3', 'Academic performance trends', 'Average GWA per semester · lower is better', 260);
+        $('#w4').innerHTML = `<div class=panel><div class=chart-head><b>Academic performance overview</b><small>Active students by GWA trend (needs ${ANALYTICS.minTerms} graded semesters)</small></div>
+<div class=chart-box style="height:190px"><canvas id=c4 role=img aria-label="Active students by GWA trend"></canvas></div>
+<dl class="kv kv-1 mt-3 mb-0"><div><dt>May need support</dt><dd>${fmtInt(st.support)}</dd></div><div><dt>For probation review</dt><dd>${fmtInt(st.autoProbation)}</dd></div><div><dt>Students with grades</dt><dd>${fmtInt(withGrades)} of ${fmtInt(active.length)}</dd></div></dl></div>`;
+        const pairs = progPairs(active);
+        $('#hon').innerHTML = tbl(
+          ['Program', "Dean's List candidates", 'Preliminary Latin Honors candidates'],
+          progPairs(S).filter(p => !prog || p[0] == prog).map(([code, short]) => {
+            const hs = hon.filter(h => h.s.prog == code);
+            return [`<span title="${esc(progName(code))}">${esc(short)}</span>`, hs.filter(h => h.dean && h.dean.key == 'candidate').length, hs.filter(h => h.lat.key == 'candidate').length];
+          })
+        );
+        const all = executiveStats(S.filter(x => !x.archived));
+        $('#pt').innerHTML = tbl(
+          ['Program', 'Active students', 'Archived students', 'Average latest GWA', 'May need support'],
+          progPairs(S).map(([code, short]) => {
+            const a = all.programs.find(p => p.prog == code);
+            return [`<span title="${esc(progName(code))}">${esc(short)}</span>`, a ? a.students : 0, S.filter(x => x.archived && x.prog == code).length, a ? fx(a.avgGwa) : '—', a ? a.support : 0];
+          })
+        );
+        if (active.length) hbar('c1', pairs.map(p => p[1]), pairs.map(p => active.filter(x => x.prog == p[0]).length));
+        else noData('c1', 'No active students.');
+        if (gwas.length) vbar('c2', BANDS.map(b => b[0]), BANDS.map(b => gwas.filter(b[1]).length));
+        else noData('c2', 'No grades recorded yet.');
+        const ta = termAverages(scoped);
+        if (ta.some(x => x.avg != null))
+          gwaLine('c3', ta.map(x => x.short), [
+            { label: 'Overall GWA', data: ta.map(x => (x.avg == null ? null : r2(x.avg))), borderColor: PAL.navy, backgroundColor: PAL.navy, borderWidth: 3, spanGaps: false, tension: 0 },
+            { label: 'Major GWA', data: ta.map(x => (x.major == null ? null : r2(x.major))), borderColor: CLS_COLOR.Major.line, backgroundColor: CLS_COLOR.Major.line, pointStyle: 'rectRot', spanGaps: false, tension: 0, noLabels: true },
+            { label: 'Minor GWA', data: ta.map(x => (x.minor == null ? null : r2(x.minor))), borderColor: CLS_COLOR.Minor.line, backgroundColor: CLS_COLOR.Minor.line, pointStyle: 'triangle', borderDash: [2, 3], spanGaps: false, tension: 0, noLabels: true },
+          ], { values: true, byTerm: true, titles: ta.map(x => x.name), counts: ta.map(x => x.n) });
+        else noData('c3', 'No grades recorded yet.');
+        const t = st.trends;
+        if (active.length) hbar('c4', ['Improving', 'Stable', 'Declining', 'Not enough data'], [t.Improving, t.Stable, t.Declining, t['Insufficient Data']], [PAL.green, PAL.steel, PAL.gold, PAL.stone]);
+        else noData('c4', 'No active students.');
+        };
+        $('#fd').oninput = draw;
+        draw();
+      },
+    };
+  },
+
   'r-dashboard'() {
     const lt = TERMS[TERMS.length - 1];
     return {
@@ -3521,6 +3643,73 @@ ${checks.length ? tbl(['Latin Honors requirement', 'Result'], checks.map(c => [e
     };
   },
 
+  'p-cocurricular'() {
+    if (!CO.ready) return { h: coUnavailable() };
+    return {
+      h: `<div class=panel>
+<div class="row g-2 mb-2"><div class=col-md><label class=visually-hidden for=q>Search</label><input id=q class=form-control placeholder="Search by student name or activity title"></div></div>
+<div class="row g-2 mb-3"><div class="col-6 col-md-auto"><select id=fd class=form-select aria-label=Program></select></div><div class="col-6 col-md-auto"><select id=fc class=form-select aria-label=Category></select></div><div class="col-6 col-md-auto"><select id=fs class=form-select aria-label=Status></select></div><div class="col-6 col-md-auto"><select id=fl class=form-select aria-label=Level></select></div>
+<div class=col-auto><button id=clr class="btn btn-o"><i class="bi bi-x-circle"></i> Clear</button></div></div>
+<div id=sum class="row g-2 mb-3"></div>
+<div id=tb></div><div id=pgr></div></div>
+<p class="small text-muted mb-0">Read-only. Shows the co-curricular activities of the students in the seven programs in every status. Activities are verified by OSA; this view cannot change them.</p>`,
+      i() {
+        const pg = pagerState(),
+          progOf = new Map(S.map(x => [x.id, x.prog])),
+          list = ACTS.filter(a => progOf.has(a.sid));
+        fillSelect('fd', progPairs(S), 'All seven programs');
+        fillSelect('fc', (CO.categories || []).map(c => [c, c]), 'All categories');
+        fillSelect('fs', [['Submitted', 'Submitted'], ['Verified', 'Verified'], ['Rejected', 'Rejected']], 'All statuses');
+        fillSelect('fl', LEVELS.map(l => [l, l]), 'All levels');
+        const box = (label, v) => `<div class="col-6 col-md"><div class=stat>${label}<b>${fmtInt(v)}</b></div></div>`;
+        const draw = () => {
+          const q = $('#q').value.trim().toLowerCase(),
+            d = $('#fd').value,
+            c = $('#fc').value,
+            st = $('#fs').value,
+            l = $('#fl').value;
+          const scoped = list.filter(a => !d || progOf.get(a.sid) == d),
+            r = scoped.filter(
+              a =>
+                (!q || studentName(a.sid).toLowerCase().includes(q) || actTitle(a).toLowerCase().includes(q)) &&
+                (!c || a.cat == c) &&
+                (!st || a.ver == st) &&
+                (!l || a.level == l)
+            );
+          $('#sum').innerHTML =
+            box('Activities', scoped.length) +
+            box('Verified', scoped.filter(a => a.ver == 'Verified').length) +
+            box('Submitted', scoped.filter(a => a.ver == 'Submitted').length) +
+            box('Rejected', scoped.filter(a => a.ver == 'Rejected').length);
+          $('#tb').innerHTML = r.length
+            ? tbl(
+                ['Student', 'Activity', 'Category', 'Level', 'Academic year', 'Status'],
+                pageRows(r, pg).map(a => [esc(studentName(a.sid)), esc(actTitle(a)), esc(a.cat), esc(a.level), esc(a.year), esc(a.ver)])
+              )
+            : empty('search', 'No activities match your search or filters.', '<button class="btn btn-o" id=clr2>Clear filters</button>');
+          $('#pgr').innerHTML = pagerHtml(pg, r.length, 'Activities');
+          bindPager($('#pgr'), pg, draw);
+          const c2 = $('#clr2');
+          if (c2) c2.onclick = clear;
+        };
+        const clear = () => {
+          ['q', 'fd', 'fc', 'fs', 'fl'].forEach(x => ($('#' + x).value = ''));
+          pg.page = 1;
+          draw();
+        };
+        ['q', 'fd', 'fc', 'fs', 'fl'].forEach(
+          x =>
+            ($('#' + x).oninput = () => {
+              pg.page = 1;
+              draw();
+            })
+        );
+        $('#clr').onclick = clear;
+        draw();
+      },
+    };
+  },
+
   unlinked() {
     const st = AUTH.user.student || {};
     return {
@@ -3944,10 +4133,10 @@ const coFacts = (s, sm) =>
 // Page shell: sidebar, header, notifications
 // =====================================================================================
 function shell() {
-  const pg = !A && !RG && !O && !ME && KEY != 's-settings' ? P.unlinked() : P[KEY]();
+  const pg = !A && !RG && !O && !PC && !ME && KEY != 's-settings' ? P.unlinked() : P[KEY]();
   const nm = [
-      AUTH.user.name || (A ? 'Administrator' : RG ? 'Registrar' : O ? 'Office of Student Affairs' : ME ? ME.name : 'Student'),
-      A ? 'Administrator' : RG ? 'Registrar' : O ? 'OSA' : 'Student',
+      AUTH.user.name || (A ? 'Administrator' : RG ? 'Registrar' : O ? 'Office of Student Affairs' : PC ? 'Program Chair' : ME ? ME.name : 'Student'),
+      A ? 'Administrator' : RG ? 'Registrar' : O ? 'OSA' : PC ? 'Program Chair' : 'Student',
     ],
     ini = nm[0]
       .split(/[ ,]+/)
@@ -3962,12 +4151,12 @@ function shell() {
     if (localStorage.getItem(SBK) == 'collapsed') document.body.classList.add('sb-collapsed');
   } catch (e) {}
   document.title = PAGE + ' · ' + TITLE.main;
-  const lt = A || RG || O ? (R.some(counted) ? TERMS[TERMS.length - 1] : null) : ME && latestTermOf(ME.id);
+  const lt = A || RG || O || PC ? (R.some(counted) ? TERMS[TERMS.length - 1] : null) : ME && latestTermOf(ME.id);
   $('#app').innerHTML =
     `<a href=#content class="visually-hidden-focusable skip">Skip to content</a><aside id=side aria-label="Main navigation"><div class=brand><img src=assets/plmun-logo.png alt="PLMun seal" onerror="this.style.visibility='hidden'"><div class=brand-text><b>${esc(TITLE.short)}</b><small>Academic Excellence Intelligence</small></div></div><nav>${NAV.map(n => (NAV_GROUPS[n[0]] ? `<div class=ng>${NAV_GROUPS[n[0]]}</div>` : '') + `<a href=${n[0]}.php class="nl ${n[0] == KEY ? 'on' : ''}" title="${n[1]}" ${n[0] == KEY ? 'aria-current=page' : ''}><i class="bi bi-${n[2]}" aria-hidden=true></i><span class=lbl>${n[1]}</span></a>`).join('')}</nav><div class=side-foot><b>${A ? 'Admin Portal' : RG ? 'Registrar Portal' : 'Student Portal'}</b>${lt ? `Latest graded term: ${esc(lt.name)}` : 'Pamantasan ng Lungsod ng Muntinlupa'}</div></aside><div id=sbBackdrop></div>
  <div id=main><header id=top><div class="d-flex align-items-center gap-3"><button id=tg type=button aria-label="Toggle navigation menu" aria-controls=side aria-expanded=true title="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class=top-title title="${esc(TITLE.full)}"><h6>${esc(TITLE.main)} ${DEMO ? '<span class=tag-demo title="All students and records in this installation are fictional">Demonstration data</span>' : ''}</h6><small class="d-none d-md-block">${esc(TITLE.sub)}</small></div></div>
- <div class="d-flex align-items-center gap-3">${RG || O ? '' : `<div class=dropdown><a href=# id=bell data-bs-toggle=dropdown title="Notifications" aria-label="Notifications"><i class="bi bi-bell fs-5" aria-hidden=true></i><span id=dot></span></a><div class="dropdown-menu dropdown-menu-end p-2" style="min-width:280px"><b class=small>Notifications</b><div id=nl></div>${A ? '' : '<a href=s-notifications.php class="small d-block mt-1">View all</a>'}</div></div>`}
- <div class=dropdown><a href=# data-bs-toggle=dropdown class=user-btn aria-label="Account menu"><span class=avatar>${esc(ini)}</span><span class="d-none d-sm-block"><span class=u-name id=hn>${esc(nm[0])}</span><span class=u-role>${nm[1]}</span></span><i class="bi bi-chevron-down small d-none d-sm-inline" aria-hidden=true></i></a><ul class="dropdown-menu dropdown-menu-end"><li><span class="dropdown-item-text small text-muted" id=acctId>${esc(AUTH.user.username || '')}</span></li>${RG || O ? '' : `<li><a class=dropdown-item href=${A ? 'settings' : 's-settings'}.php><i class="bi bi-gear"></i> Settings</a></li>`}<li><a class=dropdown-item href="${AUTH.urls.changePassword || 'change-password.php'}"><i class="bi bi-key"></i> Change password</a></li><li><hr class=dropdown-divider></li><li><button type=button class=dropdown-item id=logoutBtn><i class="bi bi-box-arrow-right"></i> Log out</button></li></ul></div></div></header>
+ <div class="d-flex align-items-center gap-3">${RG || O || PC ? '' : `<div class=dropdown><a href=# id=bell data-bs-toggle=dropdown title="Notifications" aria-label="Notifications"><i class="bi bi-bell fs-5" aria-hidden=true></i><span id=dot></span></a><div class="dropdown-menu dropdown-menu-end p-2" style="min-width:280px"><b class=small>Notifications</b><div id=nl></div>${A ? '' : '<a href=s-notifications.php class="small d-block mt-1">View all</a>'}</div></div>`}
+ <div class=dropdown><a href=# data-bs-toggle=dropdown class=user-btn aria-label="Account menu"><span class=avatar>${esc(ini)}</span><span class="d-none d-sm-block"><span class=u-name id=hn>${esc(nm[0])}</span><span class=u-role>${nm[1]}</span></span><i class="bi bi-chevron-down small d-none d-sm-inline" aria-hidden=true></i></a><ul class="dropdown-menu dropdown-menu-end"><li><span class="dropdown-item-text small text-muted" id=acctId>${esc(AUTH.user.username || '')}</span></li>${RG || O || PC ? '' : `<li><a class=dropdown-item href=${A ? 'settings' : 's-settings'}.php><i class="bi bi-gear"></i> Settings</a></li>`}<li><a class=dropdown-item href="${AUTH.urls.changePassword || 'change-password.php'}"><i class="bi bi-key"></i> Change password</a></li><li><hr class=dropdown-divider></li><li><button type=button class=dropdown-item id=logoutBtn><i class="bi bi-box-arrow-right"></i> Log out</button></li></ul></div></div></header>
  <main class=page id=content><div class=page-head><h1>${PAGE}</h1><p>${DESC[KEY] || ''}</p></div>${pg.h}</main></div>
  <div class="modal fade" id=m tabindex=-1 aria-labelledby=mt aria-hidden=true><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class=modal-content><div class=modal-header><h6 id=mt class=m-0></h6><button class=btn-close data-bs-dismiss=modal aria-label=Close></button></div><div class=modal-body id=mb></div></div></div></div>`;
   const sync = () =>
@@ -4004,7 +4193,7 @@ function shell() {
   });
   sync();
   const refreshNotes = () => {
-    if (RG || O) return;
+    if (RG || O || PC) return;
     const it = A ? actionItems() : null,
       sn = A ? [] : studentNotes();
     $('#nl').innerHTML = A
@@ -4024,7 +4213,7 @@ function shell() {
     if (d) d.style.display = (A ? it.length : sn.length) ? '' : 'none';
   };
   refreshNotes();
-  if (!RG && !O)
+  if (!RG && !O && !PC)
     $('#bell').addEventListener('show.bs.dropdown', () => {
       refreshNotes();
       const d = $('#dot');
